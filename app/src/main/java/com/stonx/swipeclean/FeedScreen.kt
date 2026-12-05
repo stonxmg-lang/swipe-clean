@@ -1,5 +1,6 @@
 package com.stonx.swipeclean
 
+import android.widget.Toast
 import android.net.Uri
 import android.view.TextureView
 import androidx.compose.foundation.background
@@ -206,7 +207,10 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
                     enabled = state.restorable > 0,
                 ) { scope.launch { state.restoreLast() } }
 
-                Spacer(Modifier.height(32.dp)) // empty slot, so delete is hard to hit by mistake
+                // What "move" does is decided in the next version; for now it only says so.
+                SideButton(MoveIcon, "نقل", enabled = item != null) {
+                    Toast.makeText(ctx, "النقل جاي في التحديث الجاي", Toast.LENGTH_SHORT).show()
+                }, so delete is hard to hit by mistake
 
                 SideButton(
                     Icons.Filled.Delete, "حذف",
@@ -246,6 +250,18 @@ private fun SideButton(
         }
     }
 }
+
+/** Folder with an arrow cut out of it. */
+private val MoveIcon: ImageVector = ImageVector.Builder("move", 24.dp, 24.dp, 24f, 24f)
+    .addPath(
+        addPathNodes(
+            "M10,4H4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2h-8l-2,-2z" +
+                "M13,9.5l4,3.5 -4,3.5V14.5H8v-3h5z"
+        ),
+        fill = SolidColor(Color.White),
+        pathFillType = PathFillType.EvenOdd,
+    )
+    .build()
 
 /** Rounded speech bubble with three dots cut out of it. */
 internal val CommentIcon: ImageVector = ImageVector.Builder("comment", 24.dp, 24.dp, 24f, 24f)
