@@ -186,11 +186,14 @@
   .chatlog div.gone { transition:transform .22s ease-in, opacity .22s ease-in; }
   /* WhatsApp-style reactions on a message: hold a message to pick, the result sits under it */
   .chatlog, .chatlog * { -webkit-user-select:none !important; user-select:none !important; -webkit-touch-callout:none !important; }
-  .chatlog .rx { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
+  /* reactions sit on the bubble's bottom edge, half in and half out (like WhatsApp); the bubble keeps its size */
+  .chatlog div { position:relative; }
+  .chatlog div.has-rx { margin-bottom:14px; }
+  .chatlog .rx { position:absolute; bottom:-13px; inset-inline-end:8px; display:flex; gap:3px; margin:0; max-width:calc(100% - 16px); overflow:hidden; }
   .chatlog .rx:empty { display:none; }
-  .chatlog .rx b { display:inline-flex; align-items:center; gap:3px; background:#ffffff1c; border:1px solid #ffffff22; border-radius:99px; padding:0 7px;
+  .chatlog .rx b { display:inline-flex; align-items:center; gap:3px; background:#24262c; border:1.5px solid #0b0c0f; border-radius:99px; padding:0 7px; flex:none;
                    font-size:13px; line-height:22px; font-weight:800; }
-  .chatlog .rx b.mine { background:#5ff09a2e; border-color:#5ff09a77; }
+  .chatlog .rx b.mine { background:#1f3a2b; border-color:#5ff09a99; }
   .chatlog div.held { outline:2px solid #5ff09a88; }
   .mpick { position:fixed; z-index:26; display:none; gap:2px; max-width:min(92vw,360px); overflow-x:auto; scrollbar-width:none; padding:5px 7px;
            background:var(--card); backdrop-filter:blur(12px); border:1px solid var(--line); border-radius:99px; box-shadow:0 6px 24px #000a; }
@@ -1665,6 +1668,7 @@ function drawMsgReacts(id, bump) {
   let row = d.querySelector('.rx'); if (!row) { row = document.createElement('span'); row.className = 'rx'; d.append(row); }
   const by = new Map();
   for (const [c, r] of msgReacts.get(id) || []) { if (!by.has(r.e)) by.set(r.e, []); by.get(r.e).push([c, r.n]); }
+  d.classList.toggle('has-rx', by.size > 0);
   row.replaceChildren(...[...by].map(([e, who]) => {
     const b = document.createElement('b'); b.textContent = e + (who.length > 1 ? ' ' + who.length : '');
     if (who.some(([c]) => c === cid)) b.className = 'mine';
