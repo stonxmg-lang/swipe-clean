@@ -84,13 +84,14 @@ private val SheetBg = Color(0xFF161618)
 private val FieldBg = Color(0xFF2A2A2E)
 private val Accent = Color(0xFFFE2C55)
 
-/** Triangle, circle and square: the categories icon. */
+/** Four rounded tiles, like albums in a gallery: the categories icon. */
 internal val CategoryIcon: ImageVector = ImageVector.Builder("category", 24.dp, 24.dp, 24f, 24f)
     .addPath(
         addPathNodes(
-            "M12,2l-5.5,9h11z" +
-                "M17.5,13a4.5,4.5 0 1,0 0,9a4.5,4.5 0 1,0 0,-9z" +
-                "M3,13.5h8v8H3z"
+            "M5,3h4a2,2 0 0 1 2,2v4a2,2 0 0 1 -2,2h-4a2,2 0 0 1 -2,-2v-4a2,2 0 0 1 2,-2z" +
+                "M15,3h4a2,2 0 0 1 2,2v4a2,2 0 0 1 -2,2h-4a2,2 0 0 1 -2,-2v-4a2,2 0 0 1 2,-2z" +
+                "M5,13h4a2,2 0 0 1 2,2v4a2,2 0 0 1 -2,2h-4a2,2 0 0 1 -2,-2v-4a2,2 0 0 1 2,-2z" +
+                "M15,13h4a2,2 0 0 1 2,2v4a2,2 0 0 1 -2,2h-4a2,2 0 0 1 -2,-2v-4a2,2 0 0 1 2,-2z"
         ),
         fill = SolidColor(Color.White),
         pathFillType = PathFillType.NonZero,
