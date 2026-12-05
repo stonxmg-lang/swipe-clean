@@ -9,7 +9,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -105,7 +108,9 @@ private fun emptyHint(key: CategoryKey): String = when (key) {
     else -> "ما فيه ملفات هنا"
 }
 
-// ---------- categories page ----------
+// ---------- categories page (laid out like the gallery's albums) ----------
+
+private val countFmt = java.text.NumberFormat.getIntegerInstance(java.util.Locale.US)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -116,81 +121,76 @@ fun CategoriesScreen(state: FeedState, onBack: () -> Unit, open: (CategoryKey) -
     val keys = CategoryKey.builtIn + state.customCategories.map { CategoryKey.Custom(it) }
 
     Column(Modifier.fillMaxSize().background(PageBg).safeDrawingPadding()) {
-        Header("الفئات", null, onBack)
+        BigHeader("الفئات", onBack)
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            columns = GridCells.Fixed(3),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             items(keys, key = { k -> (k as? CategoryKey.Custom)?.category?.id ?: k.title }) { k ->
                 val files = state.itemsOf(k)
                 var menu by remember { mutableStateOf(false) }
-                Box(
-                    Modifier
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(CardBg)
-                        .combinedClickable(
-                            onClick = { open(k) },
-                            onLongClick = { if (k is CategoryKey.Custom) menu = true },
-                        )
-                ) {
-                    files.firstOrNull()?.let {
-                        AsyncImage(
-                            model = File(it.path), contentDescription = null,
-                            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
-                        )
-                    } ?: Icon(
-                        CategoryIcon, null, tint = Color(0x33FFFFFF),
-                        modifier = Modifier.align(Alignment.Center).size(40.dp),
-                    )
-                    Column(
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
                         Modifier
-                            .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
-                            .padding(12.dp)
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(CardBg)
+                            .combinedClickable(
+                                onClick = { open(k) },
+                                onLongClick = { if (k is CategoryKey.Custom) menu = true },
+                            )
                     ) {
-                        Text(k.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${files.size} ملف", color = Color(0xCCFFFFFF), fontSize = 12.sp)
-                    }
-                    if (k is CategoryKey.Custom) {
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Text("إعادة تسمية") }, onClick = {
-                                menu = false
-                                renaming = k.category
-                            })
-                            HorizontalDivider()
-                            DropdownMenuItem(text = { Text("حذف الفئة", color = Color(0xFFE53935)) }, onClick = {
-                                menu = false
-                                deleting = k.category
-                            })
+                        files.firstOrNull()?.let {
+                            AsyncImage(
+                                model = File(it.path), contentDescription = null,
+                                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                            )
+                        } ?: Icon(
+                            CategoryIcon, null, tint = Color(0x33FFFFFF),
+                            modifier = Modifier.align(Alignment.Center).size(34.dp),
+                        )
+                        if (k is CategoryKey.Custom) {
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(text = { Text("إعادة تسمية") }, onClick = {
+                                    menu = false
+                                    renaming = k.category
+                                })
+                                HorizontalDivider()
+                                DropdownMenuItem(text = { Text("حذف الفئة", color = Color(0xFFE53935)) }, onClick = {
+                                    menu = false
+                                    deleting = k.category
+                                })
+                            }
                         }
                     }
+                    Text(
+                        k.title, color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    Text(countFmt.format(files.size), color = Color.Gray, fontSize = 14.sp)
                 }
             }
             item(key = "add") {
-                Column(
-                    Modifier
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .border(1.5.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
-                        .clickable { creating = true },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(36.dp))
-                    Text("إضافة فئة", color = Color.White, modifier = Modifier.padding(top = 6.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(CardBg)
+                            .clickable { creating = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(40.dp))
+                    }
+                    Text("إضافة فئة", color = Color.White, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
+                    Text(" ", fontSize = 14.sp)
                 }
             }
         }
-        Text(
-            "اضغط مطوّلًا على فئة من فئاتك عشان تغيّر اسمها أو تحذفها",
-            color = Color.Gray, fontSize = 12.sp,
-            modifier = Modifier.align(Alignment.CenterHorizontally).padding(8.dp),
-        )
     }
 
     if (creating) NameDialog("فئة جديدة", "", onDismiss = { creating = false }) {
@@ -219,13 +219,69 @@ fun CategoriesScreen(state: FeedState, onBack: () -> Unit, open: (CategoryKey) -
     }
 }
 
-// ---------- one category as a grid ----------
+/** Big title on the start side, round buttons on the end side, like the gallery. */
+@Composable
+private fun BigHeader(title: String, onBack: () -> Unit, subtitle: String? = null, actions: @Composable () -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 30.sp, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+            subtitle?.let { Text(it, color = Color.Gray, fontSize = 14.sp) }
+        }
+        actions()
+        RoundButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Color.White) }
+    }
+}
 
 @Composable
+private fun RoundButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier.padding(start = 10.dp).size(46.dp).clip(CircleShape).background(FieldBg).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+// ---------- one category as a grid ----------
+
+private const val PREFS = "farz"
+private const val GRID_COLS = "grid_columns"
+
+/**
+ * The category's files as a grid: 5 per row by default, 3 to 6 with the size button
+ * or by pinching. The choice is remembered.
+ */
+@Composable
 fun CategoryGridScreen(state: FeedState, key: CategoryKey, onBack: () -> Unit, openFile: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE) }
+    var cols by remember { mutableStateOf(prefs.getInt(GRID_COLS, 5).coerceIn(3, 6)) }
+    var sizeMenu by remember { mutableStateOf(false) }
+    fun setCols(n: Int) {
+        cols = n.coerceIn(3, 6)
+        prefs.edit().putInt(GRID_COLS, cols).apply()
+    }
     val files = state.itemsOf(key)
+
     Column(Modifier.fillMaxSize().background(PageBg).safeDrawingPadding()) {
-        Header(key.title, "${files.size} ملف", onBack)
+        BigHeader(key.title, onBack, subtitle = "${countFmt.format(files.size)} ملف") {
+            Box {
+                RoundButton({ sizeMenu = true }) { Icon(CategoryIcon, "حجم الشبكة", tint = Color.White) }
+                DropdownMenu(expanded = sizeMenu, onDismissRequest = { sizeMenu = false }) {
+                    Text("في الصف الواحد", color = Color.Gray, fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    (3..6).forEach { n ->
+                        DropdownMenuItem(
+                            text = { Text("$n") },
+                            trailingIcon = { if (n == cols) Icon(Icons.Filled.Check, null, tint = Accent) },
+                            onClick = { setCols(n); sizeMenu = false },
+                        )
+                    }
+                }
+            }
+        }
         if (files.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(top = 96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(CategoryIcon, null, tint = Color(0x33FFFFFF), modifier = Modifier.size(52.dp))
@@ -234,10 +290,26 @@ fun CategoryGridScreen(state: FeedState, key: CategoryKey, onBack: () -> Unit, o
             return@Column
         }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
+            columns = GridCells.Fixed(cols),
             contentPadding = PaddingValues(2.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.pointerInput(Unit) {
+                // Two fingers: pinch out for bigger tiles (fewer per row), in for smaller.
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var zoom = 1f
+                    do {
+                        val event = awaitPointerEvent()
+                        if (event.changes.count { it.pressed } >= 2) {
+                            zoom *= event.calculateZoom()
+                            if (zoom > 1.35f) { setCols(cols - 1); zoom = 1f }
+                            if (zoom < 0.74f) { setCols(cols + 1); zoom = 1f }
+                            event.changes.forEach { it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            },
         ) {
             items(files, key = { it.path }) { f ->
                 Box(Modifier.aspectRatio(1f).background(CardBg).clickable { openFile(f.path) }) {
@@ -248,21 +320,12 @@ fun CategoryGridScreen(state: FeedState, key: CategoryKey, onBack: () -> Unit, o
                     if (f.isVideo) {
                         Icon(
                             Icons.Filled.PlayArrow, null, tint = Color.White,
-                            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp),
+                            modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(if (cols >= 5) 14.dp else 20.dp),
                         )
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun Header(title: String, subtitle: String?, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Color.White) }
-        Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
-        subtitle?.let { Text(it, color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(end = 16.dp)) }
     }
 }
 

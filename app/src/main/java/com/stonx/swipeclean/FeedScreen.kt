@@ -102,7 +102,13 @@ private val shadowText = TextStyle(shadow = Shadow(Color.Black, blurRadius = 8f)
 private val dateFmt = SimpleDateFormat("d MMMM yyyy", Locale("ar"))
 
 @Composable
-fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit, openCategories: () -> Unit) {
+fun FeedScreen(
+    state: FeedState,
+    pager: PagerState,
+    openTrash: () -> Unit,
+    openCategories: () -> Unit,
+    backFromCategory: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     var showNotes by remember { mutableStateOf(false) }
@@ -110,7 +116,7 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit, openC
     var menuOpen by remember { mutableStateOf(false) }
     var showMove by remember { mutableStateOf(false) }
 
-    if (state.filter != CategoryKey.All) BackHandler { state.showAll() }
+    if (state.filter != CategoryKey.All) BackHandler(onBack = backFromCategory)
 
     LaunchedEffect(pager) {
         snapshotFlow { pager.currentPage }.collect { state.current = it }

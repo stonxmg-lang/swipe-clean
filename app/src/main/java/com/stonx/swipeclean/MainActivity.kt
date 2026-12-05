@@ -102,6 +102,12 @@ private fun Root() {
             state, pager,
             openTrash = { screen = Screen.Trash },
             openCategories = { screen = Screen.Categories },
+            // Back from a category's feed: to that category's grid (the feed goes back to "All").
+            backFromCategory = {
+                val key = state.filter
+                state.showAll()
+                screen = Screen.Grid(key)
+            },
         )
         Screen.Trash -> {
             BackHandler(onBack = back)
