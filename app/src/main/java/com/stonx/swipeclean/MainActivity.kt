@@ -81,16 +81,18 @@ class MainActivity : ComponentActivity() {
         when (intent?.action) {
             Intent.ACTION_SEND -> incoming.value = Incoming(intent.getStringExtra(Intent.EXTRA_TEXT))
             ACTION_OPEN_DOWNLOADS -> incoming.value = Incoming(null)
+            ACTION_OPEN_ROOM -> incoming.value = Incoming(null, room = true)
         }
     }
 
     companion object {
         const val ACTION_OPEN_DOWNLOADS = "com.stonx.swipeclean.OPEN_DOWNLOADS"
+        const val ACTION_OPEN_ROOM = "com.stonx.swipeclean.OPEN_ROOM"
     }
 }
 
 /** Something that should open the download page; [text] may hold links to fill in. */
-class Incoming(val text: String?)
+class Incoming(val text: String?, val room: Boolean = false)
 
 private sealed interface Screen {
     data object Feed : Screen
@@ -98,6 +100,7 @@ private sealed interface Screen {
     data object Categories : Screen
     data class Grid(val key: CategoryKey) : Screen
     data object Download : Screen
+    data object Room : Screen
 }
 
 @Composable
@@ -133,7 +136,7 @@ private fun Root(incoming: androidx.compose.runtime.MutableState<Incoming?>) {
     LaunchedEffect(incoming.value) {
         incoming.value?.let {
             shared = it.text
-            screen = Screen.Download
+            screen = if (it.room) Screen.Room else Screen.Download
             incoming.value = null
         }
     }
@@ -158,6 +161,7 @@ private fun Root(incoming: androidx.compose.runtime.MutableState<Incoming?>) {
             openTrash = { screen = Screen.Trash },
             openCategories = { screen = Screen.Categories },
             openDownload = { shared = null; screen = Screen.Download },
+            openRoom = { screen = Screen.Room },
             // Back from a category's feed: to that category's grid (the feed goes back to "All").
             backFromCategory = {
                 val key = state.filter
@@ -179,6 +183,10 @@ private fun Root(incoming: androidx.compose.runtime.MutableState<Incoming?>) {
         Screen.Download -> {
             BackHandler(onBack = back)
             DownloadScreen(shared, onOpenFile = ::openFile)
+        }
+        Screen.Room -> {
+            BackHandler(onBack = back)
+            com.stonx.swipeclean.room.RoomScreen()
         }
         is Screen.Grid -> {
             BackHandler(onBack = back)

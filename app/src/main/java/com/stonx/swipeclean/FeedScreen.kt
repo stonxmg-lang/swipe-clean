@@ -108,6 +108,7 @@ fun FeedScreen(
     openTrash: () -> Unit,
     openCategories: () -> Unit,
     openDownload: () -> Unit,
+    openRoom: () -> Unit,
     backFromCategory: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -193,6 +194,18 @@ fun FeedScreen(
                                     onClick = {
                                         menuOpen = false
                                         openDownload()
+                                    },
+                                )
+                                HorizontalDivider(color = Color(0x22FFFFFF))
+                                DropdownMenuItem(
+                                    text = { Text("غرفة المشاهدة") },
+                                    leadingIcon = { Icon(com.stonx.swipeclean.room.RoomIcon, null) },
+                                    trailingIcon = {
+                                        if (com.stonx.swipeclean.room.Room.running) Badge(containerColor = Color(0xFF4CAF50)) { Text("●") }
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        openRoom()
                                     },
                                 )
                                 HorizontalDivider(color = Color(0x22FFFFFF))

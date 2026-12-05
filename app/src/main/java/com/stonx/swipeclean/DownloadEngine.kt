@@ -240,19 +240,8 @@ class DownloadEngine(
 
     /** The library's ffmpeg module has no execute API, so run its binary directly. */
     private fun runFfmpeg(cmd: String) {
-        val binDir = File(context.applicationInfo.nativeLibraryDir)
-        val ffmpeg = File(binDir, "libffmpeg.so")
-        if (!ffmpeg.exists()) throw IllegalStateException("الملف التنفيذي ffmpeg غير موجود")
-        val packages = File(context.noBackupFilesDir, "youtubedl-android/packages")
-        val ldPath = listOf("python", "ffmpeg").joinToString(":") { File(packages, it).absolutePath + "/usr/lib" }
-        val args = mutableListOf(ffmpeg.absolutePath).apply { addAll(cmd.split(" ").filter { it.isNotEmpty() }) }
-        val pb = ProcessBuilder(args).redirectErrorStream(true)
-        pb.environment().apply {
-            this["LD_LIBRARY_PATH"] = ldPath
-            this["PATH"] = (System.getenv("PATH") ?: "") + ":" + binDir.absolutePath
-            this["TMPDIR"] = context.cacheDir.absolutePath
-        }
-        val proc = pb.start()
+        val proc = Native.process(context, "ffmpeg", cmd.split(" ").filter { it.isNotEmpty() })
+            .redirectErrorStream(true).start()
         val output = proc.inputStream.bufferedReader().use { it.readText() }
         val code = proc.waitFor()
         if (code != 0) throw IllegalStateException("ffmpeg فشل (كود $code): ${output.takeLast(400)}")

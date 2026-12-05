@@ -1,0 +1,1900 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="build" content="b20261120u">
+<title>STONX · غرفة مشاهدة</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="STONX Watch Room">
+<meta property="og:title" content="تعالى نتفرج سوا 🎬">
+<meta property="og:description" content="غرفة مشاهدة: نفس الفيلم في نفس الثانية، من جهاز لجهاز، بشات وتفاعل — لحد 5 أشخاص.">
+<meta property="og:image" content="https://stonx-watch-room.vercel.app/og.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="غرفة مشاهدة: نفس الفيلم في نفس الثانية، من جهاز لجهاز، بشات وتفاعل — لحد 5 أشخاص.">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="shortcut icon" href="/favicon.ico">
+<link rel="icon" href="/icon-192.webp">
+<link rel="manifest" href="/manifest.json">
+<script src="/i18n.js"></script>
+<script src="/emoji.js"></script>
+<link rel="preconnect" href="https://res.cloudinary.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#07080b; --fg:#eef0f3; --mut:#8a909c; --acc:#38e07b; --red:#ff3b4e; --line:#1f232c; --card:#111319ee; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; background:#000; color:var(--fg); font-family:Cairo,system-ui,sans-serif; overflow:hidden; }
+  button { font:inherit; color:inherit; }
+  video { position:fixed; inset:0; width:100%; height:100%; object-fit:contain; background:#000; opacity:0; transition:opacity .2s; }
+  video.on { opacity:1; }
+
+  .top { position:fixed; top:0; inset-inline:0; z-index:5; display:flex; align-items:center; gap:8px; padding:max(12px,env(safe-area-inset-top)) 12px 34px;
+         background:linear-gradient(#000d,#0000); transition:opacity .35s; }
+  .brand { font-weight:800; letter-spacing:.18em; font-size:12px; color:var(--mut); }
+  .title { font-weight:800; font-size:15px; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pill { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:800; padding:5px 11px; border-radius:99px; background:#ffffff14; border:0; cursor:pointer; white-space:nowrap; }
+  .live { background:#ff3b4e26; color:var(--red); cursor:default; }
+  .live i { width:7px; height:7px; border-radius:50%; background:currentColor; animation:pulse 1.4s infinite; }
+  .live.off { background:#ffffff14; color:var(--mut); } .live.off i { animation:none; }
+  @keyframes pulse { 50% { opacity:.25; } }
+
+  .bar { position:fixed; bottom:0; inset-inline:0; z-index:5; padding:40px 12px max(12px,env(safe-area-inset-bottom)); background:linear-gradient(#0000,#000e);
+         transition:opacity .35s; direction:ltr; }
+  .row { display:flex; align-items:center; gap:6px; }
+  .ib { background:none; border:0; width:42px; height:42px; border-radius:50%; display:grid; place-items:center; cursor:pointer; flex:none; }
+  .ib:active { background:#ffffff1f; } .ib svg { width:24px; height:24px; fill:currentColor; }
+  .ib.big svg { width:30px; height:30px; }
+  .ib small { font-size:10px; font-weight:800; }
+  .seekwrap { position:relative; height:22px; display:flex; align-items:center; margin-bottom:4px; }
+  .track { position:absolute; inset-inline:0; height:4px; border-radius:4px; background:#ffffff2e; overflow:hidden; }
+  .track b { position:relative; display:block; height:100%; width:0; background:var(--red); }
+  .track i { position:absolute; inset:0; }   /* grey: what everyone in the room already has */
+  .seek { position:absolute; inset:0; width:100%; opacity:0; cursor:pointer; }
+  .ctl .seekwrap:hover .track { height:6px; }
+  /* where the room reacted the most: little bars rising above the timeline */
+  .heat { position:absolute; inset-inline:0; bottom:13px; height:14px; display:flex; align-items:flex-end; gap:1px; pointer-events:none; direction:ltr; }
+  .heat i { flex:1; background:linear-gradient(#ffd166,#ff8a3d); border-radius:2px 2px 0 0; opacity:.85; min-height:0; }
+  /* "please pause" request, shown to the owner */
+  .ask { position:fixed; z-index:31; top:max(64px,calc(env(safe-area-inset-top) + 56px)); left:50%; transform:translateX(-50%); width:min(360px,calc(100vw - 20px));
+         background:var(--card); backdrop-filter:blur(12px); border:1px solid var(--line); border-radius:16px; padding:10px 12px; display:none; align-items:center; gap:8px; }
+  .ask.show { display:flex; } .ask .tx { flex:1; font-weight:800; font-size:13.5px; }
+  .ask button { font:inherit; font-size:12.5px; font-weight:800; border:0; border-radius:99px; padding:7px 12px; cursor:pointer; background:#ffffff14; color:var(--fg); }
+  .ask button.yes { background:var(--acc); color:#04140a; }
+  /* the end-of-movie recap card */
+  .recap { position:fixed; inset:0; z-index:40; background:#000e; display:none; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:16px; }
+  .recap.show { display:flex; } .recap img { max-width:100%; max-height:74vh; border-radius:18px; box-shadow:0 20px 60px #000; }
+  .recap .row { display:flex; gap:10px; } .recap .row button { font:inherit; font-weight:800; font-size:15px; border:0; border-radius:99px; padding:11px 20px; cursor:pointer; }
+  .recap .row .yes { background:var(--acc); color:#04140a; } .recap .row .sec2 { background:#1d212a; color:var(--fg); border:1px solid var(--line); }
+  #msgBtn2 { margin-top:-6px; }
+  .time { font-variant-numeric:tabular-nums; font-size:13px; color:#d6d9df; margin-inline:6px; white-space:nowrap; }
+  .grow { flex:1; }
+  input[type=range].vol { width:70px; accent-color:#fff; }
+  .only-ctl { display:none; } .ctl .only-ctl { display:grid; } .ctl .only-ctl.inline { display:inline-flex; }
+  .idle .top, .idle .bar { opacity:0; pointer-events:none; } .idle { cursor:none; }
+
+  .layer { position:fixed; inset:0; z-index:8; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; text-align:center; padding:24px; }
+  .gate { z-index:20; background:radial-gradient(circle at 50% 35%, #12201a 0%, #07080b 65%); }
+  .gate h1 { font-size:clamp(24px,7vw,42px); font-weight:800; }
+  .gate p, .layer p { color:var(--mut); max-width:430px; line-height:1.8; }
+  .gate input { font:inherit; width:100%; max-width:320px; background:#0b0d12; border:1px solid var(--line); color:var(--fg); border-radius:14px; padding:13px; text-align:center; }
+  .btn { font-weight:800; font-size:17px; padding:13px 30px; border-radius:99px; border:0; background:var(--acc); color:#04140a; cursor:pointer; }
+  .btn.sec { background:#1d212a; color:var(--fg); border:1px solid var(--line); }
+  .btn:disabled { opacity:.6; }
+  .msg { background:#000b; display:none; pointer-events:none; } .msg.show { display:flex; } .msg .btn { pointer-events:auto; }
+  .msg h2 { font-size:21px; }
+  .spin { width:34px; height:34px; border:3px solid #ffffff22; border-top-color:var(--acc); border-radius:50%; animation:r 1s linear infinite; }
+  @keyframes r { to { transform:rotate(360deg); } }
+  .buffer { position:fixed; top:50%; left:50%; margin:-17px 0 0 -17px; z-index:4; display:none; } .buffer.show { display:block; }
+  .count { font-size:64px; font-weight:800; color:#fff; text-shadow:0 0 40px #000; }
+
+  .panel { position:fixed; z-index:15; top:max(56px,calc(env(safe-area-inset-top) + 48px)); inset-inline-end:10px; width:min(330px,calc(100vw - 20px));
+           background:var(--card); backdrop-filter:blur(12px); border:1px solid var(--line); border-radius:16px; padding:14px; display:none; max-height:75vh; overflow:auto; }
+  .panel.show { display:block; }
+  .panel h3 { font-size:14px; margin-bottom:10px; color:#cfd3da; }
+  /* members list: compact rows — avatar with a status dot, one line of name, one small line of detail */
+  #members { width:min(290px,calc(100vw - 20px)); padding:8px; max-height:62vh; }
+  .sec { display:flex; align-items:center; gap:6px; font-size:11px; font-weight:800; color:var(--mut); padding:8px 6px 4px; letter-spacing:.02em; }
+  .sec:first-child { padding-top:2px; } .sec .cnt { background:#ffffff12; color:#cfd3da; border-radius:99px; padding:0 7px; font-size:10.5px; line-height:17px; }
+  .sec.fold { cursor:pointer; user-select:none; } .sec.fold::after { content:'▾'; margin-inline-start:auto; font-size:11px; transition:transform .2s; } .sec.fold.closed::after { transform:rotate(-90deg); }
+  [dir=rtl] .sec.fold.closed::after { transform:rotate(90deg); }
+  .mem { display:flex; align-items:center; gap:9px; padding:6px; border-radius:10px; }
+  .mem + .mem { margin-top:1px; }
+  .mem .av { position:relative; width:30px; height:30px; border-radius:50%; flex:none; display:grid; place-items:center; font-size:13px; font-weight:800; color:#fff; }
+  .mem .av::after { content:''; position:absolute; bottom:-1px; inset-inline-end:-1px; width:9px; height:9px; border-radius:50%; background:var(--acc); border:2px solid #15171d; }
+  .mem.off .av { filter:grayscale(1) brightness(.6); } .mem.off .av::after { background:#5a606b; }
+  .mem.req .av::after { background:#ffd166; }
+  .mem .tx { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .mem b { font-size:13.5px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .mem.off b { color:#9aa0aa; }
+  .mem b em { font-style:normal; font-weight:600; font-size:11px; color:var(--mut); margin-inline-start:4px; }
+  .mem small { font-size:11px; color:var(--mut); line-height:1.4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mem .acts { display:flex; gap:5px; flex:none; }
+  .mem .acts button { width:28px; height:28px; border:0; border-radius:50%; cursor:pointer; display:grid; place-items:center; font:800 14px/1 system-ui,sans-serif; background:#ffffff12; color:var(--fg); }
+  .mem .acts .yes { background:var(--acc); color:#04140a; } .mem .acts .no { background:#ff3b4e22; color:#ff6b78; }
+  .sound { position:fixed; z-index:13; left:50%; top:50%; transform:translate(-50%,-50%); display:none; font:inherit; font-weight:800; font-size:16px;
+           padding:13px 24px; border-radius:99px; border:0; background:var(--acc); color:#04140a; box-shadow:0 6px 30px #000a; cursor:pointer; }
+  .sound.show { display:block; }
+  /* settings: same compact look as the members list — small sections, one-line rows with an icon tile */
+  #menu { width:min(290px,calc(100vw - 20px)); padding:8px; max-height:72vh; }
+  .mi { display:flex; align-items:center; gap:10px; width:100%; background:none; border:0; border-radius:10px; padding:7px 6px; cursor:pointer;
+        font:inherit; font-size:13.5px; font-weight:700; color:var(--fg); text-align:start; }
+  .mi:active, .mi:hover { background:#ffffff0d; }
+  .mi b { width:30px; height:30px; border-radius:9px; background:#ffffff10; display:grid; place-items:center; font-size:15px; flex:none; }
+  .mi span { flex:1; min-width:0; } .mi.dan { color:#ff6b78; } .mi.dan b { background:#ff3b4e1c; }
+  .sw { position:relative; width:38px; height:22px; border-radius:99px; background:#3a3f4a; flex:none; transition:background .2s; }
+  .sw::after { content:''; position:absolute; top:3px; inset-inline-start:3px; width:16px; height:16px; border-radius:50%; background:#fff; transition:inset-inline-start .2s; }
+  .tog.on .sw { background:var(--acc); } .tog.on .sw::after { inset-inline-start:19px; }
+  .menu .hint { font-size:11px; color:var(--mut); line-height:1.6; padding:6px 6px 2px; }
+  .bar.locked #playBtn, .bar.locked #back10, .bar.locked #fwd10, .bar.locked .seekwrap { opacity:.35; }
+
+  .up { position:fixed; z-index:14; bottom:max(96px,calc(env(safe-area-inset-bottom) + 90px)); left:50%; transform:translateX(-50%); width:min(420px,calc(100vw - 20px));
+        background:var(--card); backdrop-filter:blur(12px); border:1px solid var(--line); border-radius:16px; padding:14px 16px; display:none; }
+  .up.show { display:block; } .up { cursor:pointer; }
+  @media (max-width:520px) { .top .brand { display:none; } .top { gap:6px; } .pill { padding:5px 9px; } }
+  .up .l1 { font-weight:800; font-size:14px; margin-bottom:8px; } .up .l2 { font-size:12px; color:var(--mut); margin-top:8px; line-height:1.6; }
+  .pb { height:6px; border-radius:6px; background:#ffffff1f; overflow:hidden; } .pb b { display:block; height:100%; width:0; background:var(--acc); transition:width .3s; }
+  .pb.ind b { width:30%; animation:ind 1.2s infinite ease-in-out; } @keyframes ind { from { margin-left:-30%; } to { margin-left:100%; } }
+  /* live reactions + quick chat (TikTok-live style) */
+  .fx { position:fixed; inset:0; pointer-events:none; z-index:12; overflow:hidden; }
+  .fx span { position:absolute; bottom:120px; opacity:0; animation:flyup 2.8s ease-out forwards; will-change:transform,opacity; filter:drop-shadow(0 2px 6px #0008); }
+  @keyframes flyup { 0% { transform:translate(0,0) scale(.5); opacity:0; } 12% { opacity:.85; transform:translate(var(--dx1),-50px) scale(1.15); }
+                     70% { opacity:.6; } 100% { transform:translate(var(--dx),-58vh) scale(1); opacity:0; } }
+  .chatlog { position:fixed; z-index:12; inset-inline-start:12px; bottom:max(118px,calc(env(safe-area-inset-bottom) + 112px)); width:min(72vw,360px);
+             display:flex; flex-direction:column; align-items:flex-start; gap:6px; pointer-events:none; }
+  .chatlog div { background:#0000008a; backdrop-filter:blur(6px); padding:6px 12px; border-radius:14px; font-size:14.5px; font-weight:700; line-height:1.55;
+                 max-width:100%; word-break:break-word; animation:cin .25s ease-out; transition:opacity .7s; }
+  .chatlog div { color:#fff; }
+  .chatlog .who { color:#5ff09a; font-weight:800; margin-inline-end:5px; }
+  @keyframes cin { from { opacity:0; transform:translateY(8px); } }
+  .tray, .chatbar { position:fixed; z-index:16; bottom:max(100px,calc(env(safe-area-inset-bottom) + 94px)); display:none; }
+  .tray { left:50%; transform:translateX(-50%); gap:2px; background:var(--card); backdrop-filter:blur(12px); border:1px solid var(--line); border-radius:99px;
+          padding:0 4px 0 8px; max-width:calc(100vw - 20px); align-items:stretch; }
+  .tray .list { display:flex; gap:2px; min-width:0; overflow-x:auto; scrollbar-width:none; padding:8px 2px 4px; overscroll-behavior:contain; }
+  .tray .list::-webkit-scrollbar { display:none; }
+  .tray button { position:relative; flex:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:pan-x; }
+  .tray .del { position:absolute; top:-5px; right:-3px; width:17px; height:17px; border-radius:50%; background:var(--red); color:#fff;
+               font:800 14px/16px system-ui,sans-serif; text-align:center; display:none; box-shadow:0 1px 4px #0008; }
+  .tray.editing .del { display:block; }
+  .tray .edit { color:#cfd3da; border-inline-start:1px solid var(--line); margin-inline-start:2px; padding-inline:10px; display:grid; place-items:center; touch-action:manipulation; }
+  .tray .edit svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .tray .edit .plus { display:none; font-size:26px; font-weight:800; color:var(--acc); line-height:1; }
+  .tray.editing .edit svg { display:none; } .tray.editing .edit .plus { display:block; }
+  .tray .edit input { position:absolute; inset:0; width:100%; height:100%; opacity:.01; border:0; background:none; color:transparent; font-size:16px; display:none; }
+  .tray.editing .edit input { display:block; }
+  .tray.show, .chatbar.show { display:flex; }
+  .tray button { font-size:25px; background:none; border:0; padding:4px 4px; cursor:pointer; line-height:1; }
+  .tray button:active { transform:scale(1.3); }
+  .chatbar { inset-inline:10px; gap:8px; }
+  .chatbar input { flex:1; min-width:0; font:inherit; font-size:16px; background:#0b0d12ee; border:1px solid var(--line); color:var(--fg); border-radius:99px; padding:0 16px; height:48px; }
+  .chatbar button { flex:none; width:48px; height:48px; border:0; border-radius:50%; background:var(--acc); color:#04140a; cursor:pointer; display:grid; place-items:center; align-self:center; }
+  .chatbar button svg { width:24px; height:24px; fill:currentColor; }
+  [dir=rtl] .chatbar button svg { transform:scaleX(-1); }
+  .chatbar button:active { filter:brightness(.9); }
+  body:has(.chatbar.show) .chatlog { bottom:calc(max(160px,calc(env(safe-area-inset-bottom) + 154px)) + var(--ab,0px)); }
+  /* @mentions: picked people show as small chips in the chat bar; a message with chips goes to them only */
+  .chatbar .above { position:absolute; bottom:calc(100% + 8px); inset-inline:0; display:flex; flex-direction:column; gap:6px; }
+  .chatbar .chips { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; align-items:center; }
+  /* replying: a small quote of the message above the input, WhatsApp style */
+  .rq { display:none; align-items:center; gap:8px; background:var(--card); backdrop-filter:blur(12px); border:1px solid var(--line); border-inline-start:3px solid var(--acc);
+        border-radius:12px; padding:6px 10px; font-size:12.5px; max-width:420px; }
+  .rq.show { display:flex; } .rq .tx { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#cfd3da; }
+  .rq .tx b { color:#5ff09a; margin-inline-end:5px; } .rq .x { flex:none; cursor:pointer; color:var(--mut); font:800 14px/1 system-ui,sans-serif; padding:4px; }
+  .chatlog div { pointer-events:auto; cursor:pointer; } .chatlog .typing { pointer-events:none; }
+  /* WhatsApp-style reactions on a message: hold a message to pick, the result sits under it */
+  .chatlog, .chatlog * { -webkit-user-select:none !important; user-select:none !important; -webkit-touch-callout:none !important; }
+  .chatlog .rx { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
+  .chatlog .rx:empty { display:none; }
+  .chatlog .rx b { display:inline-flex; align-items:center; gap:3px; background:#ffffff1c; border:1px solid #ffffff22; border-radius:99px; padding:0 7px;
+                   font-size:13px; line-height:22px; font-weight:800; }
+  .chatlog .rx b.mine { background:#5ff09a2e; border-color:#5ff09a77; }
+  .chatlog div.held { outline:2px solid #5ff09a88; }
+  .mpick { position:fixed; z-index:26; display:none; gap:2px; max-width:min(92vw,360px); overflow-x:auto; scrollbar-width:none; padding:5px 7px;
+           background:var(--card); backdrop-filter:blur(12px); border:1px solid var(--line); border-radius:99px; box-shadow:0 6px 24px #000a; }
+  .mpick.show { display:flex; } .mpick::-webkit-scrollbar { display:none; }
+  .mpick button { font-size:25px; line-height:1; background:none; border:0; padding:3px 4px; border-radius:50%; cursor:pointer; flex:none; }
+  .mpick button.on { background:#5ff09a33; }
+  .chatlog .q { display:block; font-size:12px; font-weight:600; color:#cfd3da; opacity:.85; border-inline-start:2px solid #5ff09a; padding-inline-start:6px; margin-bottom:2px;
+                white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  .chatbar .chips:empty { display:none; }
+  .chip { flex:none; display:flex; align-items:center; gap:4px; background:#ffd16626; color:#ffd166; font-weight:800; font-size:13px;
+          padding:6px 10px; border-radius:99px; white-space:nowrap; cursor:pointer; }
+  .chip::after { content:'✕'; font-size:11px; opacity:.7; }
+  .mention { position:fixed; z-index:17; inset-inline:10px; bottom:calc(max(156px,calc(env(safe-area-inset-bottom) + 150px)) + var(--ab,0px)); max-width:360px; display:none;
+             background:var(--card); backdrop-filter:blur(12px); border:1px solid var(--line); border-radius:16px; padding:6px; max-height:40vh; overflow:auto; }
+  .mention.show { display:block; }
+  .mention div { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:10px; font-weight:800; cursor:pointer; }
+  .mention div:active, .mention div.hi { background:#ffffff14; }
+  .mention div i { width:8px; height:8px; border-radius:50%; background:var(--acc); flex:none; }
+  .mention div span.st { margin-inline-start:auto; font-size:12px; font-weight:700; color:var(--mut); }
+  .mention div.muted i { background:#ff6b78; }
+  .mention .head { font-size:12px; color:var(--mut); padding:6px 12px 2px; cursor:default; font-weight:700; }
+  body.muted-me #reactBtn, body.muted-me #chatBtn { opacity:.35; }
+  .chatlog .at { color:#ffd166; font-weight:800; margin-inline-end:5px; }
+  /* "so-and-so is typing…" sits under the last message */
+  .chatlog .typing { color:#b9bec7; font-weight:600; font-size:13px; padding:4px 12px; animation:none; display:flex; align-items:center; gap:7px; }
+  .chatlog .typing:empty { display:none; }
+  .chatlog .typing i { display:inline-flex; gap:3px; } .chatlog .typing i b { width:5px; height:5px; border-radius:50%; background:#5ff09a; animation:dot 1.2s infinite; }
+  .chatlog .typing i b:nth-child(2) { animation-delay:.2s; } .chatlog .typing i b:nth-child(3) { animation-delay:.4s; }
+  @keyframes dot { 0%,60%,100% { opacity:.25; transform:translateY(0); } 30% { opacity:1; transform:translateY(-3px); } }
+  @media (max-width:520px) { input[type=range].vol { display:none; } .ib { width:36px; } .time { font-size:12px; margin-inline:2px; } }
+  /* portrait phones: let the top pills wrap onto a second line and squeeze the bottom row, so nothing falls off screen */
+  @media (max-width:600px) {
+    .top { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; padding-inline:8px; }
+    .top::-webkit-scrollbar { display:none; }
+    .top .pill { flex:none; }
+    .top .title { display:none; }
+    .pill { font-size:11px; padding:5px 8px; gap:4px; }
+    .row { gap:2px; }
+    .ib { width:34px; }
+    .ib.big svg { width:26px; height:26px; }
+    .time { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:clip; }
+  }
+  .toast { position:fixed; z-index:30; top:max(70px,calc(env(safe-area-inset-top) + 60px)); left:50%; transform:translateX(-50%); background:#222733f2; padding:9px 18px; border-radius:99px; font-size:14px; display:none; white-space:nowrap; }
+</style>
+</head>
+<body>
+<video id="vA" playsinline webkit-playsinline preload="auto"></video>
+<video id="vB" playsinline webkit-playsinline preload="auto"></video>
+<div class="buffer" id="buffer"><div class="spin"></div></div>
+
+<div class="top">
+  <span class="brand">STONX</span>
+  <span class="title" id="title" data-i18n="roomTitle">غرفة مشاهدة</span>
+  <span class="pill live off" id="live"><i></i><span id="liveTxt" data-i18n="waitingPill">مستني</span></span>
+  <span class="pill" id="netPill" style="display:none;cursor:default"></span>
+  <button class="pill" id="prepPill" style="display:none"></button>
+  <button class="pill" id="memBtn">👥</button>
+  <button class="pill" id="menuBtn">⚙️ <span data-i18n="settings">الإعدادات</span></button>
+  <button class="pill" id="shareTop" style="display:none" data-i18n="shareShort">🔗 مشاركة</button>
+</div>
+
+<div class="panel" id="members">
+  <div id="memList"></div>
+</div>
+<button class="sound" id="soundBtn" data-i18n="soundBtn">🔊 دوس هنا علشان الصوت يشتغل</button>
+<div class="panel menu" id="menu">
+  <button class="mi" id="shareBtn"><b>🔗</b><span data-i18n="shareS">شارك رابط الغرفة</span></button>
+  <div class="sec" data-i18n="members">الأعضاء</div>
+  <button class="mi tog" id="namesBtn"><b>👥</b><span data-i18n="showNames">الأعضاء شايفين أسامي بعض</span><i class="sw"></i></button>
+  <div class="sec" data-i18n="setPlay">التشغيل والتفاعل</div>
+  <button class="mi tog" id="ctlBtn"><b>🎮</b><span data-i18n="allCtl">الكل يتحكم في التشغيل</span><i class="sw"></i></button>
+  <button class="mi tog" id="emoBtn"><b>😊</b><span data-i18n="anyEmoji">الكل يستخدم أي إيموجي</span><i class="sw"></i></button>
+  <div class="sec" data-i18n="movie">الفيلم</div>
+  <button class="mi" id="recapBtn"><b>📸</b><span data-i18n="recapS">ملخص السهرة</span></button>
+  <button class="mi" id="pickBtn"><b>🎬</b><span data-i18n="pickS">اختار فيلم من جهازي</span></button>
+  <button class="mi dan" id="deleteBtn"><b>🗑️</b><span data-i18n="delS">امسح الفيلم</span></button>
+  <p class="hint" data-i18n="hintS"></p>
+</div>
+<input type="file" id="file" accept="video/*,.mkv" hidden>
+
+<div class="up" id="up">
+  <div class="l1" id="upTitle" data-i18n="preparing">بنجهّز…</div>
+  <div class="pb" id="pb"><b id="pbB"></b></div>
+  <div class="l2" id="upSub"></div>
+</div>
+
+<div class="bar" id="bar">
+  <div class="seekwrap"><div class="heat" id="heat"></div><div class="track"><i id="bufB"></i><b id="progB"></b></div><input type="range" class="seek" id="seek" min="0" max="0" step="1" value="0"></div>
+  <div class="row">
+    <button class="ib big" id="playBtn" aria-label="تشغيل" data-i18n-aria="aPlay"><svg viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg></button>
+    <button class="ib" id="back10" aria-label="رجوع 10" data-i18n-aria="aBack"><small>−10</small></button>
+    <button class="ib" id="fwd10" aria-label="تقديم 10" data-i18n-aria="aFwd"><small>+10</small></button>
+    <span class="time" id="time">0:00 / 0:00</span>
+    <span class="grow"></span>
+    <button class="ib" id="reactBtn" aria-label="تفاعل" data-i18n-aria="aReact" style="font-size:22px">😊</button>
+    <button class="ib" id="chatBtn" aria-label="شات" data-i18n-aria="aChat" style="font-size:21px">💬</button>
+    <button class="ib" id="muteBtn" aria-label="الصوت" data-i18n-aria="aSound"><svg viewBox="0 0 24 24" id="volIcon"><path d="M3 10v4h4l5 5V5L7 10H3zm13.5 2A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg></button>
+    <input type="range" class="vol" id="vol" min="0" max="1" step="0.05" value="1">
+    <button class="ib" id="fsBtn" aria-label="ملء الشاشة" data-i18n-aria="aFull"><svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
+  </div>
+</div>
+
+<div class="layer msg" id="msg"><div id="msgIcon"></div><h2 id="msgH"></h2><p id="msgP"></p><button class="btn" id="msgBtn" style="display:none"></button><button class="btn sec" id="msgBtn2" style="display:none"></button></div>
+<div class="ask" id="ask"><span class="tx" id="askTx"></span><button class="yes" id="askYes"></button><button id="askNo"></button></div>
+<div class="recap" id="recap"><img id="recapImg" alt=""><div class="row"><button class="yes" id="recapShare"></button><button class="sec2" id="recapSave"></button><button class="sec2" id="recapClose">✕</button></div></div>
+
+<div class="layer gate" id="gate">
+  <span class="brand">STONX · WATCH TOGETHER</span>
+  <h1 id="gateTitle" data-i18n="roomTitle">غرفة مشاهدة</h1>
+  <p id="gateSub" data-i18n="gateSub">الفيلم بيروح من جهاز لجهاز مباشرة، وكلكم بتشوفوا نفس اللقطة في نفس الثانية.</p>
+  <input id="nameIn" placeholder="اسمك" data-i18n-ph="namePh" maxlength="24">
+  <button class="btn" id="joinBtn" data-i18n="joinBtn">ادخل الغرفة ▶</button>
+</div>
+<div class="toast" id="toast"></div>
+<div class="fx" id="fx"></div>
+<div class="chatlog" id="chatlog"><div class="typing" id="typing"></div></div>
+<div class="mpick" id="mpick"></div>
+<div class="tray" id="tray"><div class="list" id="trayList"></div></div>
+<div class="mention" id="mention"></div>
+<form class="chatbar" id="chatbar" autocomplete="off"><div class="above" id="above"><div class="rq" id="rq"></div><div class="chips" id="chips"></div></div><input id="chatIn" maxlength="120" placeholder="اكتب حاجة…" data-i18n-ph="chatPh" enterkeyhint="send"><button type="submit" aria-label="إرسال" data-i18n-aria="aSend"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6l-.01 6.53L15 12 3.39 13.87z"/></svg></button></form>
+
+<script src="/vendor/peerjs.min.js"></script>
+<script type="module">
+// =====================================================================
+//  STONX Watch Together — SERVER EDITION.
+//  • The room (controls, clock sync, chat) works exactly as before; the wire
+//    underneath is this site's own WebSocket instead of WebRTC (vendor/peerjs.min.js).
+//  • Whoever picks the movie uploads it once to the server, which cuts it into small
+//    MP4 parts (first one tiny, so playback starts in seconds). Every viewer pulls the
+//    parts from the server and keeps them in IndexedDB: no phone cuts or serves anything.
+//  • If someone runs dry, everyone pauses and resumes together — except a person who joins
+//    while the movie is already running: they catch up quietly and the room never stops for them.
+// =====================================================================
+const $ = (id) => document.getElementById(id);
+const { t, ago } = window.I18N;
+const qs = new URLSearchParams(location.search);
+const roomId = ((location.pathname.match(/\/r\/([a-z0-9]{4,12})/i) || [])[1] || qs.get('r') || '').toLowerCase();
+const MASTER_ID = 'stonx-wr2-' + roomId;
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+let cid = store.get('wr_cid'); if (!cid) { cid = [...crypto.getRandomValues(new Uint8Array(10))].map((b) => b.toString(16).padStart(2, '0')).join(''); store.set('wr_cid', cid); }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const fmt = (s) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+const toast = (t) => { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(el._t); el._t = setTimeout(() => (el.style.display = 'none'), 2800); };
+const pill = (id, t) => { const el = $(id); el.style.display = t ? '' : 'none'; el.textContent = t || ''; };
+
+// ---------------- local persistence ----------------
+const SKEY = 'wr2_room_' + roomId;
+let room = (() => { try { return JSON.parse(store.get(SKEY)) || null; } catch (e) { return null; } })() ||
+  { v: 0, title: store.get('wr2_title_' + roomId) || '', movie: null, status: 'stopped', startedAt: 0, base: 0, pausedAt: 0, auto: false };
+const saveRoom = () => store.set(SKEY, JSON.stringify(room));
+const titleOf = () => (room.title && room.title !== 'غرفة مشاهدة' ? room.title : t('roomTitle'));   // the default name follows each person's language
+// ---- who may be in the room: the owner (whoever made it) lets people in. While the owner is away, the "boss" acts for
+// them: whoever already has the whole movie (the oldest in the room among those), else simply the oldest. The owner
+// takes over again as soon as they're back. Anyone else who opens the link waits in "requests" until let in.
+const hadState = !!store.get(SKEY);
+const approved = (c) => !!c && (c === room.owner || (room.ok || []).includes(c));
+const isBoss = () => !!room.owner && (cid === room.owner || cid === room.boss);
+// choosing or removing the movie is for the owner, or whoever stands in while the owner is away
+const canManage = () => !room.owner || isBoss();
+// someone turned away recently: until when (older rooms stored just the time)
+const noUntil = (c) => { const x = (room.no || {})[c]; return !x ? 0 : typeof x === 'number' ? x : +x.until || 0; };
+// the owner can hide who's who from regular members: they see a count, plain public chat, no names, no @
+const namesHidden = () => !!room.hideNames && !canManage();
+const shown = (c, name) => (namesHidden() && c !== cid && c !== room.owner ? t('member') : name || t('guest'));
+// playback can be locked to the owner, the stand-in, and whoever the owner hands control to with £
+const hasCtl = (c) => (room.ctl || []).includes(c);
+const canCtl = (c) => !room.lockCtl || !room.owner || c === room.owner || c === room.boss || hasCtl(c);
+// the owner can limit reactions to their own emoji set
+const emoSet = () => (room.emo && cid !== room.owner ? room.emo : null);
+const isMuted = (c) => !!c && (room.mute || []).includes(c);   // the owner switched off this person's reactions and comments
+let waiting = false;   // I asked to come in and nobody has said yes yet
+const mySince = (() => { const k = 'wr2_since_' + roomId; let v = 0; try { v = +sessionStorage.getItem(k); if (!v) { v = Date.now(); sessionStorage.setItem(k, v); } } catch (e) { v = Date.now(); } return v; })();
+
+const idb = (() => {
+  let dbp = null;
+  const open = () => (dbp = dbp || new Promise((ok, bad) => {
+    const r = indexedDB.open('stonx-watch', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('parts');
+    r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error);
+  }));
+  const tx = async (mode, fn) => { const db = await open(); return new Promise((ok, bad) => { const t = db.transaction('parts', mode); const st = t.objectStore('parts'); const res = fn(st); t.oncomplete = () => ok(res && res.result); t.onerror = () => bad(t.error); }); };
+  return {
+    put: (k, v) => tx('readwrite', (s) => s.put(v, k)),
+    get: (k) => tx('readonly', (s) => s.get(k)),
+    keys: () => tx('readonly', (s) => s.getAllKeys()),
+    del: (range) => tx('readwrite', (s) => s.delete(range)),
+  };
+})();
+const partKey = (mid, i) => `${mid}:${String(i).padStart(5, '0')}`;
+const mem = new Map(); let storageLow = false;
+async function savePart(mid, i, rec) {
+  try { await idb.put(partKey(mid, i), rec); }
+  catch (e) { console.warn('idb put failed', e); mem.set(partKey(mid, i), rec); if (!storageLow) { storageLow = true; toast(t('lowSpace')); } }
+}
+// the device that picked an MP4 never stores a second copy: any part is cut from the original file on demand
+const built = new Map();
+function fromFile(i) {
+  if (!built.has(i)) {
+    built.set(i, quick.build(i).then((blob) => ({ blob, trim: 0 })).catch((e) => { built.delete(i); throw e; }));
+    while (built.size > 6) built.delete(built.keys().next().value);
+  }
+  return built.get(i);
+}
+// plain MP4s are copied ONCE, front to back, into browser storage as raw 8MB chunks; parts are cut from there
+const RAW = 8 * 1024 * 1024;
+const rawKey = (mid, i) => `R:${mid}:${String(i).padStart(5, '0')}`;
+async function rawChunk(mid, i) {
+  const k = rawKey(mid, i);
+  if (mem.has(k)) return mem.get(k);
+  const b = await idb.get(k); if (!b) throw new Error('missing chunk ' + i); return b;
+}
+const rawReader = (mid) => async (o, l) => {
+  const out = []; let x = o; const e = o + l;
+  while (x < e) { const ci = Math.floor(x / RAW), b = await rawChunk(mid, ci), s = x - ci * RAW, en = Math.min(e - ci * RAW, b.size); out.push(b.slice(s, en)); x = ci * RAW + en; }
+  return new Blob(out);
+};
+let copiedBytes = 0;
+let prepInfo = null, peerPrep = null;   // a movie being read before it can be announced (index at the end of the file)
+function markAvailable() {
+  if (!quick || !quick.direct || !room.movie || room.movie.id !== quick.mid) return;
+  quick.ends.forEach((e, k) => {
+    if (have.has(k) || e > copiedBytes) return;
+    have.add(k);
+    const ws = waiters.get(k);
+    if (ws) { waiters.delete(k); loadPart(quick.mid, k).then((rec) => ws.forEach((r) => r(rec))); }
+  });
+}
+async function adoptPlan(mid, moovBytes) {
+  const cut = await import('/mp4cut.js');
+  const plan = cut.planFromMoov(moovBytes, rawReader(mid), { targetBytes: 12 * 1024 * 1024, firstBytes: 3 * 1024 * 1024 });
+  if (!plan) return null;
+  quick = { mid, build: plan.build, direct: true, ends: plan.ranges.map((r) => r.end) }; built.clear();
+  return plan;
+}
+async function importSource(file, mid, resume) {
+  const cut = await import('/mp4cut.js');
+  copiedBytes = 0; quick = null; let plan = null; const t0 = Date.now();
+  await cut.importMp4(file, {
+    chunkBytes: RAW,
+    saveChunk: async (i, blob, copied) => {
+      const k = rawKey(mid, i);
+      try { await idb.put(k, blob); } catch (e) { mem.set(k, blob); if (!storageLow) { storageLow = true; toast(t('lowSpace')); } }
+      copiedBytes = copied;
+      idb.put(`S:${mid}`, { copied, size: file.size }).catch(() => {});
+      markAvailable();
+      if (!plan) { prepInfo = { name: file.name.replace(/\.[^.]+$/, ''), pct: Math.round((copied / file.size) * 100) }; send({ t: 'prep', ...prepInfo }); }
+      const pct = copied / file.size, speed = copied / 1048576 / Math.max(0.5, (Date.now() - t0) / 1000);
+      upUI(t(plan ? 'saving' : 'reading', { p: Math.round(pct * 100) }), pct,
+        `${speed.toFixed(0)} MB/s` + t(plan ? 'savingSub' : 'readingSub'));
+    },
+    onMoov: async (moovBytes) => {
+      plan = await adoptPlan(mid, moovBytes);
+      prepInfo = null; send({ t: 'prep', done: true });
+      if (!plan) return;
+      idb.put(`M:${mid}`, new Blob([moovBytes])).catch(() => {});
+      if (!/^(avc1|avc3)$/.test(plan.videoCodec) && !confirm(t('codecAsk', { c: plan.videoCodec.toUpperCase() }))) throw new Error(t('cancelled'));
+      if (resume) { if (plan.ranges.length !== parts().length) throw new Error(t('notSameFile')); }
+      else act('movie', { movie: { id: mid, name: file.name.replace(/\.[^.]+$/, ''), src: cid, parts: plan.ranges.map((x, i) => ({ i, duration: x.duration })) } });
+      toast(t('ready'));
+      upOpen = false; $('up').classList.remove('show');
+      markAvailable();
+    },
+  });
+  if (prepInfo) { prepInfo = null; send({ t: 'prep', done: true }); }
+  if (!plan) { quick = null; return false; }
+  return true;
+}
+const loadPart = (mid, i) => (quick && quick.mid === mid ? fromFile(i)
+  : mem.has(partKey(mid, i)) ? Promise.resolve(mem.get(partKey(mid, i))) : idb.get(partKey(mid, i)));
+
+// ---------------- state ----------------
+let peer = null, isMaster = false, connected = false;
+let offset = 0; // add to Date.now() to get the master's clock
+let stopped = false, joined = false, volume = 1, muted = false, dragging = false;
+const have = new Set();          // part indexes stored on this device for room.movie
+const urls = new Map();          // part index -> object URL (only for the few parts near the playhead)
+const waiters = new Map();       // part index -> resolvers waiting for it (source side)
+let preparing = false, sourceFile = null;
+let quick = null;                   // fast cutter of the picked file: builds any part instantly, out of order
+const building = new Map();
+function ensurePart(i) {
+  if (have.has(i) || !quick || !room.movie || quick.mid !== room.movie.id || i < 0 || i >= parts().length) return null;
+  if (quick.direct) return null;   // arrives as the copy moves past it
+  if (building.has(i)) return building.get(i);
+  const mid = quick.mid;
+  const job = quick.build(i).then(async (blob) => {
+    const rec = { blob, trim: 0 };
+    await savePart(mid, i, rec);
+    if (room.movie && room.movie.id === mid) { have.add(i); (waiters.get(i) || []).forEach((r) => r(rec)); waiters.delete(i); }
+  }).catch((e) => console.warn('ensurePart', e)).finally(() => building.delete(i));
+  building.set(i, job);
+  return job;
+}
+let myBuffering = false, lastBufSent = null, lastBufLate = false;
+const vids = [$('vA'), $('vB')]; let active = 0, loaded = [null, null];
+
+const parts = () => (room.movie ? room.movie.parts : []);
+const total = () => parts().reduce((a, p) => a + p.duration, 0);
+const now = () => Date.now() + offset;
+const position = () => (room.status === 'playing' ? (room.base || 0) + Math.max(0, now() - room.startedAt) / 1000 : room.pausedAt || 0);
+const iAmSource = () => !!(room.movie && room.movie.src === cid);
+function locate(pos) { let acc = 0; const ps = parts(); for (let i = 0; i < ps.length; i++) { if (pos < acc + ps[i].duration) return { i, t: pos - acc }; acc += ps[i].duration; } return null; }
+const currentIndex = () => { const l = locate(Math.max(0, position())); return l ? l.i : 0; };
+
+async function loadHave() {
+  have.clear();
+  if (!room.movie) return;
+  if (quick && quick.direct && quick.mid === room.movie.id) { markAvailable(); return; }
+  if (room.movie.src === cid && !quick) {
+    // I picked this movie before a refresh: the copy in storage still works without the file
+    try {
+      const mv = await idb.get(`M:${room.movie.id}`), meta = await idb.get(`S:${room.movie.id}`);
+      if (mv && meta && await adoptPlan(room.movie.id, new Uint8Array(await mv.arrayBuffer()))) { copiedBytes = meta.copied; markAvailable(); return; }
+    } catch (e) { console.warn('restore', e); }
+  }
+  const prefix = room.movie.id + ':';
+  for (const k of await idb.keys()) if (String(k).startsWith(prefix)) have.add(+String(k).slice(prefix.length));
+}
+
+// ---------------- server edition: the movie lives on the server ----------------
+const SERVER_SRC = 'srv';                       // movie.src of a movie that lives on the server: nobody in the room is "the source"
+const AHEAD_SEC = Math.max(60, +qs.get('win') || 480);   // how much film to keep downloaded ahead of the playhead
+const PER_SRV = 3;                              // parts fetched at the same time
+const srvBusy = new Set(), srvFail = new Map(), srvTries = new Map();
+let lastPrepSent = 0;
+async function srvJson(url, opts) {
+  const r = await fetch(url, { ...opts, headers: { 'X-Cid': cid, ...((opts && opts.headers) || {}) }, cache: 'no-store' });
+  let j = null; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) throw Object.assign(new Error((j && j.error) || 'HTTP ' + r.status), { status: r.status });
+  return j;
+}
+const srvDelete = (mid) => fetch('/api/movie/' + mid, { method: 'DELETE', headers: { 'X-Cid': cid } }).catch(() => {});
+// the movie goes up in pieces (a tunnel refuses single requests over 100MB); a piece that fails is simply sent again
+async function uploadToServer(file, say) {
+  const { mid, chunk } = await srvJson(`/api/upload/start?room=${encodeURIComponent(roomId)}&name=${encodeURIComponent(file.name)}&size=${file.size}`, { method: 'POST' });
+  let sent = 0, fails = 0; const t0 = Date.now();
+  const show = (done) => {
+    const pct = Math.min(1, done / file.size), speed = done / 1048576 / Math.max(0.5, (Date.now() - t0) / 1000);
+    upUI(t('reading', { p: Math.round(pct * 100) }), pct, `${speed.toFixed(0)} MB/s`); say(pct);
+  };
+  while (sent < file.size) {
+    const base = sent, end = Math.min(file.size, base + chunk);
+    try {
+      await new Promise((ok, bad) => {
+        const x = new XMLHttpRequest();
+        x.open('PUT', `/api/upload/${mid}?offset=${base}`); x.setRequestHeader('X-Cid', cid);
+        x.upload.onprogress = (e) => show(base + e.loaded);
+        x.onload = () => {
+          if (x.status === 200) return ok();
+          let m = 'HTTP ' + x.status; try { m = JSON.parse(x.responseText).error || m; } catch (e) {}
+          bad(Object.assign(new Error(m), { status: x.status }));
+        };
+        x.onerror = x.ontimeout = x.onabort = () => bad(new Error('network'));
+        x.send(file.slice(base, end));
+      });
+      sent = end; fails = 0; show(sent);
+    } catch (e) {
+      if (e.status && e.status !== 409 && e.status < 500) throw e;   // a refusal (no space, bad size…) won't get better by retrying
+      if (++fails > 8) throw e;
+      await sleep(Math.min(8000, 800 * fails));
+      try { const g = await srvJson(`/api/upload/${mid}`); if (typeof g.received === 'number') sent = g.received; } catch (e2) {}   // where did the server get to?
+    }
+  }
+  await srvJson(`/api/upload/${mid}/done`, { method: 'POST' });
+  return mid;
+}
+async function waitReady(mid, say) {
+  for (;;) {
+    const st = await srvJson(`/api/movie/${mid}/status`).catch((e) => { if (e.status === 404) throw e; return null; });
+    if (st) {
+      if (st.status === 'error') throw new Error(st.error || t('problem'));
+      if (st.status === 'ready') return st;
+      if (st.stage === 'convert') { upUI(t('prepMovie'), st.pct, t('needsConvert')); say(st.pct); }
+      else { upUI(t('prepMovie'), null, t('fewSecs')); say(1); }
+    }
+    await sleep(700);
+  }
+}
+// download what is about to be played first, then the next minutes; nothing behind the playhead and nothing beyond the window
+function pumpServer() {
+  if (!room.movie || room.movie.src !== SERVER_SRC || waiting || !joined) return;
+  const mid = room.movie.id, ps = parts(), n = ps.length, c = currentIndex(), tNow = Date.now();
+  const win = storageLow ? 120 : AHEAD_SEC;
+  let ahead = 0;
+  const cur = have.has(c) || srvBusy.has(mid + ':' + c) ? 0 : 1;   // the part being played is fetched alone, so it gets the whole line
+  if (cur && srvBusy.size) return;
+  for (let i = c; i < n && srvBusy.size < PER_SRV; i++) {
+    if (i > c && (ahead > win || cur)) break;
+    ahead += ps[i].duration;
+    const k = mid + ':' + i;
+    if (have.has(i) || srvBusy.has(k) || (srvFail.get(k) || 0) > tNow) continue;
+    srvFetch(mid, i, k);
+  }
+}
+async function srvFetch(mid, i, k) {
+  srvBusy.add(k);
+  try {
+    const r = await fetch(`/api/movie/${mid}/part/${i}`, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    let blob;
+    if (r.body && r.body.getReader) {
+      const bufs = [], rd = r.body.getReader();
+      for (;;) { const { value, done } = await rd.read(); if (done) break; bufs.push(value); rxBytes += value.byteLength; }
+      blob = new Blob(bufs, { type: 'video/mp4' });
+    } else { blob = await r.blob(); rxBytes += blob.size; }
+    if (!room.movie || room.movie.id !== mid) return;
+    await savePart(mid, i, { blob, trim: 0 });
+    if (!room.movie || room.movie.id !== mid) return;
+    have.add(i); srvFail.delete(k); srvTries.delete(k);
+  } catch (e) {
+    console.warn('part', i, e);
+    const f = (srvTries.get(k) || 0) + 1; srvTries.set(k, f); srvFail.set(k, Date.now() + Math.min(8000, 700 * f));
+  } finally { srvBusy.delete(k); pumpServer(); }
+}
+// ---- someone who walks in while the movie is already running must not stop everyone else: they download the part
+// being played (it comes first), jump to the live position, and the room keeps playing the whole time.
+let lateState = 0;   // 0 = not decided yet, 1 = catching up, 2 = in step with the room
+const catching = () => lateState === 1;
+function decideLate() {
+  if (lateState || !joined || waiting || !room.movie) return;
+  if (!isMaster && !(masterPeer() && masterPeer().ready)) return;   // wait until we've heard the room's real state
+  const running = room.status === 'playing' || (room.status === 'paused' && room.auto);
+  lateState = running && position() > 5 && !have.has(currentIndex()) ? 1 : 2;
+}
+
+// ---------------- the shared room state (owned by the master) ----------------
+function applyRoom(next, from) {
+  const movieChanged = (next.movie && next.movie.id) !== (room.movie && room.movie.id);
+  const oldReq = new Set((room.req || []).map((x) => x.cid)), wasMuted = isMuted(cid), wasHidden = !!room.hideNames, wasCtl = canCtl(cid), wasLock = !!room.lockCtl, wasEmo = JSON.stringify(emoSet());
+  room = next; saveRoom();
+  if (!!room.hideNames !== wasHidden && !canManage()) toast(t(room.hideNames ? 'namesHiddenNow' : 'namesShownNow'));
+  if (!canManage() && cid !== room.owner) {
+    if (!!room.lockCtl !== wasLock) toast(t(room.lockCtl ? (canCtl(cid) ? 'ctlGiven' : 'ctlLockedNow') : 'ctlOpenNow'));
+    else if (room.lockCtl && canCtl(cid) !== wasCtl) toast(t(canCtl(cid) ? 'ctlGiven' : 'ctlTaken'));
+  }
+  if (JSON.stringify(emoSet()) !== wasEmo) { if (cid !== room.owner) toast(t(emoSet() ? 'emoLockedNow' : 'emoOpenNow')); try { renderTray(); } catch (e) {} }
+  if (isMuted(cid) !== wasMuted) { toast(t(isMuted(cid) ? 'mutedYou' : 'unmutedYou')); if (isMuted(cid)) muteClose(); }
+  document.body.classList.toggle('muted-me', isMuted(cid));
+  for (const p of live()) if (isMuted(p.cid)) typers.delete(p.id);
+  if (!isMaster) for (const p of live()) if (p.id !== MASTER_ID && room.owner && !approved(p.cid)) { peers.delete(p.id); try { p.ctl && p.ctl.close(); } catch (e) {} try { p.dat && p.dat.close(); } catch (e) {} refreshConn(); }
+  if (isBoss()) for (const r of room.req || []) if (!oldReq.has(r.cid)) { toast(t('wantsIn', { n: r.name })); ding(); }
+  setPeerPill();
+  $('title').textContent = $('gateTitle').textContent = titleOf(); document.title = 'STONX · ' + titleOf();
+  if (movieChanged) {
+    for (const [k, u] of urls) if (typeof k === 'number') URL.revokeObjectURL(u);
+    urls.clear(); trims.clear(); loaded = [null, null]; inflight.clear(); waitSince.clear(); mem.clear(); lateState = 0; srvFail.clear();
+    vids.forEach((v) => { v.removeAttribute('src'); v.load(); });
+    const keep = room.movie ? room.movie.id : '\u0000';
+    idb.keys().then((ks) => Promise.all(ks.filter((k) => !String(k).includes(keep)).map((k) => idb.del(k)))).catch(() => {}).then(loadHave).then(pumpWants);
+  }
+}
+function commit(mut) {          // master only: change state and broadcast
+  mut(room); room.v++; applyRoom({ ...room });
+  send({ t: 'room', room });
+}
+function act(action, extra = {}) {  // anyone: request a change
+  const m = masterPeer();
+  if (isMaster || !(m && m.ready)) return handleAct({ action, ...extra });
+  sendTo(m, { t: 'act', action, ...extra });
+}
+function handleAct(a, from) {
+  const who = from ? from.cid : cid;
+  if (['approve', 'reject', 'remove', 'mute', 'unmute', 'ctlOn', 'ctlOff'].includes(a.action)) return door(a, who, from);
+  if (['play', 'pause', 'seek'].includes(a.action) && !(a.auto && !from) && !canCtl(who))
+    return from ? sendTo(from, { t: 'note', key: 'ctlLocked', text: t('ctlLocked') }) : toast(t('ctlLocked'));
+  if (['movie', 'delete', 'names', 'ctl', 'emo'].includes(a.action) && room.owner && who !== room.owner && who !== room.boss)
+    return from ? sendTo(from, { t: 'note', key: 'onlyMgr', text: t('onlyMgr') }) : toast(t('onlyMgr'));
+  const T = total(), pos = Math.min(Math.max(position(), 0), T);
+  commit((r) => {
+    if (a.action === 'play') { if (!T) return; const from = pos >= T - 0.5 ? 0 : pos; r.status = 'playing'; r.base = from; r.startedAt = now() + (a.auto ? 700 : 1500); r.auto = false; delete r.upd; }
+    if (a.action === 'pause') { r.status = 'paused'; r.pausedAt = pos; r.auto = !!a.auto; if (!a.auto) delete r.upd; }
+    if (a.action === 'seek') { const to = Math.min(Math.max(+a.to || 0, 0), T); if (r.status === 'playing') { r.base = to; r.startedAt = now() + 800; } else { r.status = 'paused'; r.pausedAt = to; } }
+    if (a.action === 'movie') { r.movie = a.movie; r.status = 'paused'; r.pausedAt = 0; r.auto = false; }
+    if (a.action === 'delete') { r.movie = null; r.status = 'stopped'; r.pausedAt = 0; }
+    if (a.action === 'names') r.hideNames = !a.show;
+    if (a.action === 'ctl') r.lockCtl = !a.all;
+    if (a.action === 'emo') r.emo = a.any ? null : (Array.isArray(a.list) ? a.list.filter(isEmoji).slice(0, 30) : null);
+  });
+}
+// ---- the door (master only): let someone in, turn them away, or send them back out to the requests
+function door(a, who, from) {
+  const reply = (k) => (from ? sendTo(from, { t: 'note', key: k, text: t(k) }) : toast(t(k)));
+  if (!room.owner || !(who === room.owner || who === room.boss)) return reply('onlyOwner');
+  const target = typeof a.cid === 'string' ? a.cid : '';
+  const p = [...peers.values()].find((x) => x.cid === target && x.ready);
+  if (a.action === 'approve') {
+    if (live().length + (approved(cid) ? 1 : 0) >= MAX) return reply('roomFull5');
+    commit((r) => { r.ok = [...new Set([...(r.ok || []), target])]; if (r.no) delete r.no[target]; });
+    if (p && p.pending) {
+      p.pending = false; sendTo(p, { t: 'ok' }); sendTo(p, { t: 'room', room }); toast(t('joinedRoom', { n: shown(p.cid, p.name) })); remember(p);
+      sendTo(p, haveMsg()); if (lastBufSent) sendTo(p, { t: 'buf', on: true, late: lastBufLate });
+    }
+    selfCheck(); updReq(); roster(); refreshConn(); pickBoss(); pumpWants();
+  }
+  if (a.action === 'reject') {
+    commit((r) => { r.no = { ...(r.no || {}), [target]: { until: now() + 10 * 60000, name: (p && p.name) || t('guest') } }; });
+    if (p) { sendTo(p, { t: 'denied' }); setTimeout(() => dropPeer(p), 400); }
+    updReq();
+  }
+  if (a.action === 'remove') {
+    if (target === room.owner) return reply('cantRemoveOwner');
+    commit((r) => { r.ok = (r.ok || []).filter((x) => x !== target); });
+    if (p && !p.pending) { p.pending = true; sendTo(p, { t: 'wait' }); for (const [i, f] of inflight) if (f.from === p.id) inflight.delete(i); toast(t('removed', { n: shown(p.cid, p.name) })); }
+    selfCheck(); updReq(); roster(); refreshConn(); pickBoss();
+  }
+  if (a.action === 'ctlOn' || a.action === 'ctlOff') {
+    if (who !== room.owner) return reply('onlyOwnerMute');
+    if (!target || target === room.owner) return;
+    commit((r) => { const m = new Set(r.ctl || []); if (a.action === 'ctlOn') m.add(target); else m.delete(target); r.ctl = [...m]; });
+  }
+  if (a.action === 'mute' || a.action === 'unmute') {
+    if (who !== room.owner) return reply('onlyOwnerMute');   // this one is the owner's alone, not the stand-in's
+    if (!target || target === room.owner) return;
+    commit((r) => { const m = new Set(r.mute || []); if (a.action === 'mute') m.add(target); else m.delete(target); r.mute = [...m]; });
+  }
+}
+// people waiting at the door, as the room sees them
+function updReq() {
+  if (!isMaster) return;
+  const req = [...peers.values()].filter((p) => p.pending && p.ctl && p.ctl.open).map((p) => ({ cid: p.cid, name: p.name || t('guest') }));
+  if (JSON.stringify(req) !== JSON.stringify(room.req || [])) commit((r) => { r.req = req; });
+}
+// who looks after the door right now
+function pickBoss() {
+  if (!isMaster || !room.owner) return;
+  const n = parts().length, mid = room.movie && room.movie.id;
+  const full = (c, got) => !!room.movie && (c === room.movie.src || (n > 0 && got >= n));
+  const ppl = [{ cid, since: mySince, full: full(cid, have.size) }, ...live().map((p) => ({ cid: p.cid, since: p.since || Infinity, full: full(p.cid, p.mid === mid ? p.have.size : 0) }))]
+    .filter((x) => approved(x.cid));
+  let b = ppl.find((x) => x.cid === room.owner);
+  if (!b) { const pool = ppl.some((x) => x.full) ? ppl.filter((x) => x.full) : ppl; pool.sort((x, y) => x.since - y.since); b = pool[0]; }
+  const boss = b ? b.cid : room.owner;
+  if (room.boss !== boss) commit((r) => { r.boss = boss; });
+}
+setInterval(pickBoss, 2000);
+// the browser holding the room's name has to be someone who's actually let in; otherwise it steps aside
+let handingOff = false;
+function selfCheck() {
+  if (!isMaster || handingOff) return;
+  if (!room.owner) { waiting = true; return; }         // nobody owns this yet: wait for someone who does
+  if (approved(cid)) { waiting = false; return; }
+  if (!live().length && ![...peers.values()].some((p) => p.ready)) { waiting = true; return; }
+  handingOff = true; waiting = true;
+  setTimeout(() => { kill(peer); peers.clear(); isMaster = false; refreshConn(); setTimeout(() => { handingOff = false; connect(); }, 4500); }, 600);
+}
+let denied = false, deniedT = null;
+function goDenied() {
+  if (stopped && !denied) return;
+  denied = true; stopped = true; waiting = false; showFatal(t('deniedT'), t('deniedP')); kill(peer); peers.clear(); refreshConn();
+  clearTimeout(deniedT); deniedT = setTimeout(() => { if (!denied) return; stopped = false; connect(); }, 20000);   // ask again quietly
+}
+function undeny() {
+  if (!denied) return;
+  denied = false; clearTimeout(deniedT); joined = true; $('gate').style.display = 'none';
+}
+function goWait() {
+  waiting = true;
+  for (const p of [...peers.values()]) if (p.id !== MASTER_ID) { peers.delete(p.id); try { p.ctl && p.ctl.close(); } catch (e) {} try { p.dat && p.dat.close(); } catch (e) {} }
+  inflight.clear(); refreshConn();
+}
+// both pause while anyone is still loading, and carry on together once ready
+function checkWaiting() {
+  if (!isMaster || updating) return;
+  const someone = (myBuffering && !catching()) || live().some((p) => p.buf);
+  if (someone && room.status === 'playing') handleAct({ action: 'pause', auto: true });
+  else if (!someone && room.status === 'paused' && room.auto && !updWait()) handleAct({ action: 'play', auto: true });
+}
+// right after a site update everybody reloads; carry on only once the same people are back (or after 25s)
+const updWait = () => !!room.upd && live().length + 1 < room.upd.n && Math.abs(now() - room.upd.at) < 25000;
+setInterval(checkWaiting, 1500);
+
+// ---------------- connection: up to 5 people, everyone linked to everyone ----------------
+// The first browser to grab the room's name is the "master": it owns the play/pause state and tells newcomers
+// who else is here. Every pair of people then gets its own direct link, so the movie can flow from anyone
+// who already has a part to anyone who still needs it, instead of everything coming from one phone.
+const MAX = 5;
+const peers = new Map();   // peerjs id -> one other person in the room
+function P(id) {
+  let p = peers.get(id);
+  if (!p) { p = { id, ctl: null, dat: null, cid: '', name: '', ready: false, mid: null, have: new Set(), pend: new Set(), buf: false, rx: null, lastRx: Date.now(), queue: [], serving: false, born: Date.now() }; peers.set(id, p); }
+  return p;
+}
+const live = () => [...peers.values()].filter((p) => p.ready && !p.pending && p.ctl && p.ctl.open);
+const masterPeer = () => peers.get(MASTER_ID);
+function sendTo(p, m) { try { if (p && p.ctl && p.ctl.open) p.ctl.send(m); } catch (e) {} }
+function send(m) { live().forEach((p) => sendTo(p, m)); }          // to everyone
+function refreshConn() { connected = live().length > 0; setPeerPill(); }
+function peerOpts() {
+  const o = { debug: 1 };
+  const ps = qs.get('ps'); // local test broker: ?ps=host:port
+  if (ps) { const [host, port] = ps.split(':'); Object.assign(o, { host, port: +port, path: '/', secure: false, config: { iceServers: [] } }); }
+  return o;
+}
+let linkType = '';
+setInterval(async () => {
+  let relay = false, any = false;
+  for (const p of live()) {
+    try {
+      const pc = p.dat && p.dat.peerConnection; if (!pc) continue;
+      const st = await pc.getStats(); let pair = null;
+      st.forEach((r) => { if (r.type === 'transport' && r.selectedCandidatePairId) pair = st.get(r.selectedCandidatePairId); });
+      if (!pair) st.forEach((r) => { if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') pair = r; });
+      if (!pair) continue; any = true;
+      const loc = st.get(pair.localCandidateId), rem = st.get(pair.remoteCandidateId);
+      const r = (loc && loc.candidateType === 'relay') || (rem && rem.candidateType === 'relay');
+      if (r) relay = true;
+      p.link = r ? ' 🔁' : ' ⚡';
+    } catch (e) {}
+  }
+  linkType = !any ? '' : relay ? ' · 🔁' : ' · ⚡';
+  setPeerPill();
+}, 5000);
+function setPeerPill() {
+  syncMenu();
+  const rq = isBoss() ? (room.req || []).length : 0;
+  $('memBtn').textContent = `👥 ${t('members')} ${live().length + 1}` + (rq ? ` · 🔔${rq}` : ''); renderMembers();
+}
+let dingCtx = null;
+function ding() {
+  try {
+    dingCtx = dingCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = dingCtx.createOscillator(), g = dingCtx.createGain(), t = dingCtx.currentTime;
+    o.type = 'sine'; o.frequency.setValueAtTime(880, t); o.frequency.setValueAtTime(1320, t + 0.12);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+    o.connect(g).connect(dingCtx.destination); o.start(t); o.stop(t + 0.4);
+  } catch (e) {}
+  try { navigator.vibrate && navigator.vibrate(120); } catch (e) {}
+}
+// everyone who has been in this room, so the list can also show who stepped out and since when
+const MKEY = 'wr2_members_' + roomId;
+let known = (() => { try { return JSON.parse(store.get(MKEY)) || {}; } catch (e) { return {}; } })();   // cid -> { name, seen }
+function remember(p) { if (!p.cid) return; known[p.cid] = { name: p.name || t('guest'), seen: Date.now() }; store.set(MKEY, JSON.stringify(known)); }
+const memFold = { no: true, gone: false };   // which small sections are open (declined: open, gone: closed)
+function renderMembers() {
+  if (!$('members').classList.contains('show')) return;
+  const n = parts().length, mid = room.movie && room.movie.id;
+  const what = (c, got) => !room.movie ? '' : c === room.movie.src ? t('movieOwner') : got >= n ? t('hasAll') : t('gotPct', { p: Math.round((got / n) * 100) });
+  const btn = (txt, cls, label, fn) => { const b = document.createElement('button'); b.textContent = txt; b.className = cls; b.title = label; b.setAttribute('aria-label', label); b.onclick = (e) => { e.stopPropagation(); fn(); }; return b; };
+  const hue = (x) => { let h = 0; for (const ch of String(x)) h = (h * 31 + ch.codePointAt(0)) % 360; return h; };
+  const row = (key, name, sub, kind, acts, badges, me) => {
+    const r = document.createElement('div'), av = document.createElement('span'), tx = document.createElement('div'), b = document.createElement('b'), sm = document.createElement('small');
+    r.className = 'mem' + (kind === 'off' ? ' off' : kind === 'req' ? ' req' : '');
+    av.className = 'av'; av.textContent = (graphemes(String(name).trim())[0] || '?').toUpperCase(); av.style.background = `hsl(${hue(key || name)} 45% 38%)`;
+    tx.className = 'tx'; b.textContent = name + (badges || '');
+    if (me) { const em = document.createElement('em'); em.textContent = t('you'); b.append(em); }
+    sm.textContent = sub; tx.append(b, sm); r.append(av, tx);
+    if (acts && acts.length) { const a = document.createElement('div'); a.className = 'acts'; a.append(...acts); r.append(a); }
+    return r;
+  };
+  const tag = (c) => (c === room.owner ? ' 👑' : c === room.boss ? ' ⭐' : '') + (room.lockCtl && hasCtl(c) ? ' 🎮' : '') + (isMuted(c) ? ' 🔇' : '');
+  // under each name: their part of the movie, how they're linked to me (⚡ direct / 🔁 through a relay) and, while
+  // they're still getting the movie, how fast it's coming in (each person reports their own speed every 2s)
+  const sub = (c, got, link, rate) => [c === room.boss && c !== room.owner ? t('boss') : '', what(c, got) || t('here'), (link || '').trim(),
+    rate != null && room.movie && c !== room.movie.src && got < n ? '⬇ ' + mbs(rate) + 'MB/s' : ''].filter(Boolean).join(' · ');
+  const boss = isBoss(), list = [];
+  const sec = (label, n, fold) => {
+    const x = document.createElement('div'); x.className = 'sec' + (fold ? ' fold' + (memFold[fold] ? '' : ' closed') : '');
+    const s1 = document.createElement('span'), c = document.createElement('span'); s1.textContent = label; c.className = 'cnt'; c.textContent = n; x.append(s1, c);
+    if (fold) x.onclick = (e) => { e.stopPropagation(); memFold[fold] = !memFold[fold]; renderMembers(); };
+    return x;
+  };
+  const reqs = boss ? (room.req || []) : [];
+  if (reqs.length) {
+    list.push(sec(t('reqsT'), reqs.length));
+    for (const q of reqs) list.push(row(q.cid, q.name, t('wantsInRow'), 'req', [btn('✓', 'yes', t('approve'), () => act('approve', { cid: q.cid })), btn('✕', 'no', '❌', () => act('reject', { cid: q.cid }))]));
+  }
+  const on = live(), here = new Set([cid, ...on.map((p) => p.cid)]);
+  list.push(sec(t('inStream'), on.length + 1));
+  list.push(row(cid, store.get('wr_name') || t('guest'), sub(cid, have.size, linkType.replace(/[ ·]/g, ''), rate), 'on', null, tag(cid), true));
+  for (const p of on) list.push(row(p.cid, p.name || t('guest'), sub(p.cid, p.mid === mid ? p.have.size : 0, p.link, Date.now() - (p.rateAt || 0) < 7000 ? p.rate : null), 'on',
+    boss && p.cid !== room.owner ? [btn('✕', 'no', t('removeBtn'), () => { if (confirm(t('removeAsk', { n: p.name || t('guest') }))) act('remove', { cid: p.cid }); })] : null, tag(p.cid)));
+  const nos = boss ? Object.entries(room.no || {}).filter(([c]) => noUntil(c) > now() && !approved(c)) : [];
+  if (nos.length) {
+    list.push(sec(t('rejectedT'), nos.length, 'no'));
+    if (memFold.no) for (const [c, x] of nos) list.push(row(c, (x && x.name) || t('guest'), t('rejectedRow'), 'off', [btn('✓', 'yes', t('approve'), () => act('approve', { cid: c }))]));
+  }
+  const gone = Object.entries(known).filter(([c]) => !here.has(c) && !reqs.some((q) => q.cid === c)).sort((a, b) => b[1].seen - a[1].seen).slice(0, 8);
+  if (gone.length) {
+    list.push(sec(t('notHere'), gone.length, 'gone'));
+    if (memFold.gone) gone.forEach(([c, k]) => list.push(row(c, k.name, t('leftAgo', { t: ago(k.seen) }), 'off', null, tag(c))));
+  }
+  $('memList').replaceChildren(...list);
+}
+$('memBtn').onclick = (e) => { e.stopPropagation(); $('menu').classList.remove('show'); if (namesHidden()) { $('members').classList.remove('show'); return toast(t('membersHidden')); } $('members').classList.toggle('show'); renderMembers(); };
+setInterval(renderMembers, 2000);
+function wireCtl(c) {
+  const p = P(c.peer);
+  if (p.ctl && p.ctl !== c) { const old = p.ctl; p.ctl = null; try { old.close(); } catch (e) {} }
+  p.ctl = c;
+  const hello = () => c.send({ t: 'hello', cid, name: store.get('wr_name') || t('guest'), room: isMaster ? null : room, pos: position(), since: mySince });
+  c.on('open', hello);
+  c.on('data', (m) => onCtl(m, p, c));
+  c.on('close', () => { if (p.ctl === c && peers.get(p.id) === p) dropPeer(p); });
+  c.on('error', () => {});
+  if (c.open) hello();
+}
+function wireDat(c) {
+  const p = P(c.peer);
+  if (p.dat && p.dat !== c) { const old = p.dat; p.dat = null; try { old.close(); } catch (e) {} }
+  p.dat = c; p.rx = null;
+  c.on('data', (d) => onData(p, d));
+  c.on('close', () => { if (p.dat === c) p.dat = null; });
+  c.on('error', () => {});
+}
+// 'probe' = the home page checking that this room is open before letting someone in; nothing else is said
+const onConn = (c) => (c.label === 'probe' ? c.on('open', () => setTimeout(() => c.close(), 300)) : c.label === 'data' ? wireDat(c) : wireCtl(c));
+function linkTo(id) {
+  if (!peer || peer.destroyed || !peer.open || id === peer.id || peers.has(id)) return;
+  wireCtl(peer.connect(id, { label: 'ctl', reliable: true, serialization: 'json' }));
+  wireDat(peer.connect(id, { label: 'data', reliable: true, serialization: 'raw' }));
+}
+function dropPeer(p) {
+  peers.delete(p.id);
+  try { p.dat && p.dat.close(); } catch (e) {}
+  for (const [i, f] of inflight) if (f.from === p.id) inflight.delete(i);
+  if (p.ready && !p.pending) { toast(t('leftRoom', { n: shown(p.cid, p.name) })); remember(p); }
+  if (p.pending) updReq();
+  typers.delete(p.id); drawTyping();
+  refreshConn(); roster(); checkWaiting(); pumpWants();
+  if (!isMaster && p.id === MASTER_ID) setTimeout(connect, 1500);   // the master left: someone takes over
+}
+// PeerJS fires 'disconnected' while destroying, and reconnecting then would quietly keep the room's name taken
+function kill(pp) { if (!pp) return; pp._dead = true; try { pp.destroy(); } catch (e) {} }
+async function connect() {
+  if (stopped) return;
+  if (peer) kill(peer);
+  const old = [...peers.values()]; peers.clear(); inflight.clear();
+  old.forEach((p) => { try { p.ctl && p.ctl.close(); } catch (e) {} try { p.dat && p.dat.close(); } catch (e) {} });
+  refreshConn();
+  // try to own the room (master); if someone already does, join them. Someone who isn't let in never holds the room.
+  const mayHost = !room.owner || approved(cid);
+  const asMaster = !mayHost ? null : await new Promise((resolve) => {
+    const p = new Peer(MASTER_ID, peerOpts());
+    p.on('open', () => resolve(p));
+    p.on('error', (e) => { if (e.type === 'unavailable-id') { p.destroy(); resolve(null); } else if (!p.open) { p.destroy(); resolve('err'); } });
+  });
+  if (asMaster === 'err') { $('memBtn').textContent = t('connecting'); return setTimeout(connect, 4000); }
+  if (asMaster) {
+    peer = asMaster; isMaster = true;
+    if (!room.owner && hadState) { room.owner = cid; room.ok = [...new Set([...(room.ok || []), ...Object.keys(known)])]; saveRoom(); }   // a room from before owners existed
+    if (offset && room.startedAt) { room.startedAt -= offset; saveRoom(); }  // re-express times on my own clock
+    offset = 0;
+    peer.on('connection', onConn);
+    const mine = peer; peer.on('disconnected', () => { if (!mine._dead) try { mine.reconnect(); } catch (e) {} });
+    setPeerPill(); selfCheck();
+    return;
+  }
+  isMaster = false;
+  const me = peer = new Peer(undefined, peerOpts());
+  peer.on('connection', onConn);
+  peer.on('disconnected', () => { if (!me._dead) try { me.reconnect(); } catch (e) {} });
+  peer.on('open', () => {
+    linkTo(MASTER_ID);
+    setTimeout(() => { const m = masterPeer(); if (peer === me && !stopped && !(m && m.ready)) connect(); }, 12000);
+  });
+  peer.on('error', (e) => { if (e.type === 'peer-unavailable' && String(e.message || '').includes(MASTER_ID)) setTimeout(() => { if (peer === me) connect(); }, 2500); });
+}
+
+async function syncClock() {
+  // NTP-style: keep the fastest of several round trips to the master
+  let best = null;
+  for (let i = 0; i < 6 && !isMaster && masterPeer() && masterPeer().ready; i++) {
+    const r = await new Promise((ok) => { const t0 = Date.now(); pongWait = (m) => ok({ rtt: Date.now() - t0, off: m.t1 + (Date.now() - t0) / 2 - Date.now() }); sendTo(masterPeer(), { t: 'ping', t0 }); setTimeout(() => ok(null), 3000); });
+    if (r && (!best || r.rtt < best.rtt)) best = r;
+    await sleep(150);
+  }
+  if (best) offset = best.off;
+}
+let pongWait = null;
+setInterval(() => { if (!isMaster && masterPeer() && masterPeer().ready) syncClock(); }, 30000);
+
+// which parts each of us holds, sent as compact ranges ("0-41,44,50-52")
+const encodeSet = (s) => { const a = [...s].sort((x, y) => x - y), out = []; for (let i = 0; i < a.length; i++) { let j = i; while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++; out.push(j > i ? a[i] + '-' + a[j] : '' + a[i]); i = j; } return out.join(','); };
+const decodeSet = (t) => { const s = new Set(); String(t || '').split(',').forEach((r) => { if (!r) return; const [a, b] = r.split('-').map(Number); for (let i = a; i <= (isNaN(b) ? a : b) && i - a < 100000; i++) s.add(i); }); return s; };
+const haveMsg = () => ({ t: 'have', mid: room.movie ? room.movie.id : null, have: encodeSet(have), pend: [...inflight.keys()], busy: preparing, late: catching() });
+let haveSig = '', haveAt = 0;
+setInterval(() => {
+  const m = haveMsg(), sig = m.mid + '|' + m.have + '|' + m.pend.join(',') + '|' + m.busy + '|' + m.late;
+  if (sig !== haveSig || Date.now() - haveAt > 10000) { haveSig = sig; haveAt = Date.now(); send(m); }
+}, 1000);
+
+function onCtl(m, p, c) {
+  if (!m || typeof m !== 'object') return;
+  p.lastMsg = Date.now();
+  if (m.t === 'full') { stopped = true; showFatal(t('fullT'), t('fullP')); kill(peer); return; }
+  if (m.t === 'denied') { goDenied(); return; }
+  if (m.t !== 'hello' && (c !== p.ctl || !p.ready)) return;
+  if (p.pending) { if (m.t === 'bye') dropPeer(p); return; }   // someone still waiting at the door can't do anything else
+  if (m.t === 'ping') return sendTo(p, { t: 'pong', t0: m.t0, t1: Date.now() });
+  if (m.t === 'pong') { if (pongWait && p.id === MASTER_ID) { const f = pongWait; pongWait = null; f(m); } return; }
+  if (m.t === 'hello') {
+    // the same browser coming back under a new id: forget the old copy of it
+    for (const x of [...peers.values()]) if (x !== p && x.cid === m.cid) { peers.delete(x.id); try { x.ctl && x.ctl.close(); } catch (e) {} try { x.dat && x.dat.close(); } catch (e) {} }
+    if (isMaster && live().filter((x) => x !== p).length >= MAX - 1 && approved(m.cid)) { c.send({ t: 'full' }); peers.delete(p.id); setTimeout(() => c.close(), 500); return; }
+    if (isMaster && m.room && typeof m.room === 'object' && ((approved(m.cid) && m.room.v > room.v) || (!room.owner && m.room.owner && (m.room.owner === m.cid || (m.room.ok || []).includes(m.cid))))) {
+      // a freshly started master adopts a guest's memory of the room if it is newer (or if the room had no owner yet)
+      const r = { ...m.room }; if (r.status === 'playing') { r.status = 'paused'; r.pausedAt = Math.max(0, +m.pos || 0); r.auto = false; } applyRoom(r);
+    }
+    p.cid = m.cid; p.name = String(m.name || t('guest')).slice(0, 24); p.since = +m.since || Date.now();
+    if (!isMaster && p.id !== MASTER_ID && !approved(m.cid)) { peers.delete(p.id); try { c.close(); } catch (e) {} try { p.dat && p.dat.close(); } catch (e) {} return; }
+    if (isMaster) {
+      if (noUntil(m.cid) > now()) { c.send({ t: 'denied' }); peers.delete(p.id); setTimeout(() => c.close(), 500); return; }
+      if (!approved(m.cid)) { p.ready = true; p.pending = true; c.send({ t: 'wait' }); updReq(); selfCheck(); return; }
+      p.pending = false;
+    }
+    const fresh = !p.ready; p.ready = true; refreshConn();
+    if (fresh) toast(t('withYou', { n: shown(p.cid, p.name) }));
+    remember(p);
+    if (isMaster) { selfCheck(); commit(() => {}); roster(); pickBoss(); } else if (p.id === MASTER_ID) syncClock();
+    sendTo(p, haveMsg());
+    if (prepInfo) sendTo(p, { t: 'prep', ...prepInfo });
+    if (lastBufSent) sendTo(p, { t: 'buf', on: true, late: lastBufLate });
+    pumpWants();
+    return;
+  }
+  // the master tells everyone who's here; of each pair, the one with the smaller id makes the call (so nobody calls twice)
+  if (m.t === 'peers') { if (!isMaster && Array.isArray(m.ids) && peer) m.ids.forEach((id) => typeof id === 'string' && peer.id < id && linkTo(id)); return; }
+  if (m.t === 'room') { if (p.id === MASTER_ID && !isMaster) { undeny(); waiting = false; applyRoom(m.room); pumpWants(); } return; }
+  if (m.t === 'wait') { if (p.id === MASTER_ID && !isMaster) { undeny(); goWait(); } return; }
+  if (m.t === 'ok') { if (p.id === MASTER_ID && waiting) { waiting = false; toast(t('accepted')); } return; }
+  if (m.t === 'ask') { if ((m.what === 'pause' || m.what === 'play') && canCtl(cid) && room.lockCtl) showAsk(p, m.what); return; }
+  if (m.t === 'note') { if (typeof m.key === 'string' && /^\w+$/.test(m.key)) toast(t(m.key)); else if (typeof m.text === 'string') toast(m.text.slice(0, 80)); return; }
+  if (m.t === 'act') { if (isMaster) handleAct(m, p); return; }
+  if (m.t === 'bye') { dropPeer(p); return; }
+  if (m.t === 'update') { onUpdateMsg(m); return; }
+  if (m.t === 'buf') { p.buf = !!m.on && !m.late; checkWaiting(); return; }   // someone still catching up never stops the room
+  if (m.t === 'have') { p.busy = !!m.busy; p.late = !!m.late; p.mid = m.mid; p.have = decodeSet(m.have); p.pend = new Set(Array.isArray(m.pend) ? m.pend : []); pumpWants(); return; }
+  if (m.t === 'nope') { p.have.delete(m.i); const f = inflight.get(m.i); if (f && f.from === p.id) inflight.delete(m.i); pumpWants(); return; }
+  if (m.t === 'prep') { peerPrep = m.done ? null : { ...m, who: p.name }; return; }
+  if ((m.t === 'react' || m.t === 'chat' || m.t === 'typing') && isMuted(p.cid)) { typers.delete(p.id); drawTyping(); return; }
+  if (m.t === 'react') { if (isEmoji(m.e) && (!room.emo || p.cid === room.owner || room.emo.includes(m.e))) { flyEmoji(m.e); noteReact(m.e, p.cid, p.name); } return; }
+  if (m.t === 'chat') { typers.delete(p.id); drawTyping(); if (typeof m.text === 'string' && m.text.trim()) addChat(m.text.slice(0, 120), false, shown(p.cid, p.name), !!m.to, { c: p.cid, n: p.name, re: cleanRe(m.re), id: cleanId(m.id) }); return; }
+  if (m.t === 'mreact') { onMsgReact(p, m); return; }
+  if (m.t === 'typing') { if (m.on) typers.set(p.id, { cid: p.cid, name: p.name || t('guest'), until: Date.now() + 6000 }); else typers.delete(p.id); drawTyping(); return; }
+  if (m.t === 'net') { p.rate = Math.max(0, +m.r || 0); p.rateAt = Date.now(); return; }
+  if (m.t === 'want') { if (!p.queue.includes(m.i)) p.queue.push(m.i); serve(p); return; }
+}
+
+// ---------------- moving the movie ----------------
+// Anyone who has a part can hand it on. A part goes out to each person over their own link, one at a time.
+const CHUNK = 64 * 1024, HIGH = 8 * 1024 * 1024;
+function getPart(i) {
+  if (have.has(i)) return loadPart(room.movie.id, i);
+  if (!iAmSource()) return Promise.resolve(null);
+  ensurePart(i);
+  return new Promise((r) => { if (!waiters.has(i)) waiters.set(i, []); waiters.get(i).push(r); });
+}
+async function serve(p) {
+  if (p.serving) return; p.serving = true;
+  try {
+    while (p.queue.length) {
+      const i = p.queue.shift();
+      if (!room.movie || peers.get(p.id) !== p) continue;
+      const mid = room.movie.id;
+      const rec = await getPart(i);
+      if (!rec || !rec.blob) { sendTo(p, { t: 'nope', i }); continue; }
+      const dc = p.dat && p.dat.dataChannel; if (!dc || dc.readyState !== 'open' || !room.movie || room.movie.id !== mid) continue;
+      dc.send(JSON.stringify({ t: 'h', mid, i, size: rec.blob.size, trim: rec.trim }));
+      for (let o = 0; o < rec.blob.size; o += CHUNK) {
+        while (dc.bufferedAmount > HIGH && dc.readyState === 'open') {
+          // wait for the line to drain — but never forever: the other side may have left mid-part
+          await new Promise((r) => { dc.bufferedAmountLowThreshold = HIGH / 2; const t = setTimeout(r, 1000); dc.addEventListener('bufferedamountlow', () => { clearTimeout(t); r(); }, { once: true }); });
+        }
+        if (dc.readyState !== 'open') break;
+        dc.send(await rec.blob.slice(o, o + CHUNK).arrayBuffer()); txBytes += CHUNK;
+      }
+      if (dc.readyState === 'open') dc.send(JSON.stringify({ t: 'e', i }));
+      p.sent = (p.sent || 0) + 1;
+    }
+  } catch (e) { console.warn('serve', e); }
+  p.serving = false;
+}
+// receiver
+const inflight = new Map(), waitSince = new Map(); let rate = 0, rxBytes = 0, rxT0 = Date.now();   // part -> { from, at }
+let txBytes = 0, txRate = 0;
+function onData(p, d) {
+  p.lastRx = Date.now();
+  if (typeof d === 'string') {
+    let m; try { m = JSON.parse(d); } catch (e) { return; }
+    if (m.t === 'h') { p.rx = { ...m, bufs: [] }; return; }
+    if (m.t === 'e' && p.rx && p.rx.i === m.i) {
+      const r = p.rx; p.rx = null;
+      if (!room.movie || r.mid !== room.movie.id || have.has(r.i)) { const f = inflight.get(r.i); if (f && f.from === p.id) inflight.delete(r.i); pumpWants(); return; }
+      const blob = new Blob(r.bufs, { type: 'video/mp4' });
+      savePart(r.mid, r.i, { blob, trim: r.trim }).then(() => {
+        if (!room.movie || room.movie.id !== r.mid) return;
+        have.add(r.i); inflight.delete(r.i);
+        pumpWants();
+      });
+    }
+    return;
+  }
+  if (p.rx) { p.rx.bufs.push(d); rxBytes += d.byteLength; }
+}
+// MB/s shown with two decimals below 1 (0.12 rather than a misleading 0.0)
+const mbs = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1) : (b / 1048576).toFixed(2));
+setInterval(() => { if (room.movie && !iAmSource() && have.size < parts().length && live().length) send({ t: 'net', r: Math.round(rate) }); }, 2000);
+setInterval(() => { const t = Date.now(), dt = (t - rxT0) / 1000; rate = rate * 0.6 + (rxBytes / dt) * 0.4; txRate = txRate * 0.6 + (txBytes / dt) * 0.4; rxBytes = 0; txBytes = 0; rxT0 = t; }, 1000);
+// watchdog: a request that got no answer for a while (lost request, person left mid-part) is asked again
+setInterval(() => {
+  const t = Date.now(); let changed = false;
+  for (const [i, f] of inflight) {
+    const p = peers.get(f.from);
+    if (!p || !p.ready) { inflight.delete(i); changed = true; continue; }
+    if (t - f.at > 15000 && t - p.lastRx > 15000) { console.warn('transfer stalled, re-requesting', i); inflight.delete(i); p.rx = null; p.lastRx = t; changed = true; }
+  }
+  if (changed) pumpWants();
+}, 3000);
+// Ask for what we need soonest. Parts someone else already holds come from them, so the phone that picked the
+// movie mostly sends each part once and the others pass it along between themselves.
+function pumpWants() {
+  if (room.movie && room.movie.src === SERVER_SRC) return pumpServer();
+  if (!room.movie || iAmSource() || waiting) return;
+  const mid = room.movie.id, n = parts().length, c = currentIndex(), PER = 2;
+  const isSrc = (p) => p.cid === room.movie.src;
+  const from = live().filter((p) => p.mid === mid && p.dat && p.dat.open).sort((a, b) => isSrc(a) - isSrc(b));
+  if (!from.length) return;
+  // the people still receiving split the movie between them: each asks the source only for its own share
+  // (part i belongs to rank i % R) and gets the rest from the others. Anything that is about to play, or that has
+  // waited too long for its owner, comes from the source directly.
+  const crowd = [cid, ...from.filter((p) => !isSrc(p)).map((p) => p.cid)].sort(), R = crowd.length, rank = crowd.indexOf(cid);
+  const load = new Map(); for (const f of inflight.values()) load.set(f.from, (load.get(f.from) || 0) + 1);
+  const t = Date.now(); let missing = 0;
+  for (let d = 0; d < n; d++) {
+    if (from.every((p) => (load.get(p.id) || 0) >= PER)) break;
+    const i = (c + d) % n;
+    if (have.has(i) || inflight.has(i)) continue;
+    // someone else's share: wait for them, unless they aren't fetching it at all for 20s
+    const owner = i % R === rank ? null : from.find((p) => p.cid === crowd[i % R]);
+    missing++;
+    if ((owner && (owner.have.has(i) || owner.pend.has(i))) || missing > R + 2) waitSince.delete(i); else if (!waitSince.has(i)) waitSince.set(i, t);
+    const direct = d < 2 || i % R === rank || !owner || (waitSince.has(i) && t - waitSince.get(i) > 20000);
+    const pick = from.find((p) => (load.get(p.id) || 0) < PER && p.have.has(i) && (direct || !isSrc(p)));
+    if (!pick) continue;
+    inflight.set(i, { from: pick.id, at: Date.now() }); load.set(pick.id, (load.get(pick.id) || 0) + 1);
+    sendTo(pick, { t: 'want', i });
+  }
+}
+setInterval(pumpWants, 2000);
+// everyone hears from everyone at least every 10s; someone silent for 25s has gone (closed tab, phone died).
+// a link that never finished opening is thrown away, so the next roster can try it again.
+setInterval(() => {
+  const t = Date.now();
+  for (const p of [...peers.values()]) if (p.ready && p.ctl && p.ctl.open && t - (p.lastMsg || t) > 25000) dropPeer(p);
+  for (const p of [...peers.values()]) if (!p.ready && t - p.born > 10000 && p.id !== MASTER_ID) { peers.delete(p.id); try { p.ctl && p.ctl.close(); } catch (e) {} try { p.dat && p.dat.close(); } catch (e) {} }
+}, 3000);
+function roster() { if (isMaster) live().forEach((p) => sendTo(p, { t: 'peers', ids: live().filter((x) => x !== p).map((x) => x.id) })); }
+setInterval(roster, 15000);
+addEventListener('pagehide', () => send({ t: 'bye' }));   // leaving or refreshing: tell the others right away
+
+// ---------------- the source: cut the movie, store it, serve it ----------------
+async function pickMovie(file, resume) {
+  preparing = true; sourceFile = file;
+  let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch (_) {}
+  try {
+    upOpen = true; upUI(t('prepMovie'), null, t('fewSecs'));
+    const name = file.name.replace(/\.[^.]+$/, '');
+    // the others see "preparing the movie X%" while the upload and any conversion run
+    const say = (p) => { prepInfo = { name, pct: Math.round(p * 100) }; if (Date.now() - lastPrepSent > 1000) { lastPrepSent = Date.now(); send({ t: 'prep', ...prepInfo }); } };
+    const mid = await uploadToServer(file, say);
+    const st = await waitReady(mid, say);
+    prepInfo = null; send({ t: 'prep', done: true });
+    if (st.codec && !/^(avc1|avc3)$/.test(st.codec) && !confirm(t('codecAsk', { c: st.codec.toUpperCase() }))) { srvDelete(mid); throw new Error(t('cancelled')); }
+    act('movie', { movie: { id: mid, name, src: SERVER_SRC, parts: st.parts } });
+    toast(t('ready'));
+    upOpen = false; $('up').classList.remove('show');
+    setTimeout(upHide, 1500);
+  } catch (e) {
+    if (prepInfo) { prepInfo = null; send({ t: 'prep', done: true }); }
+    upUI('⚠️ ' + (e.message || t('problem')), 0, t('tryAgain'), true);
+    setTimeout(upHide, 12000);
+  } finally { preparing = false; try { lock && lock.release(); } catch (_) {} }
+}
+// the progress card stays tucked away behind the 🛠️ button at the top, so it never covers the movie
+let upOpen = true;
+function upUI(title, ratio, sub, force) {
+  if (force) upOpen = true;
+  $('up').classList.toggle('show', upOpen); $('upTitle').textContent = title;
+  pill('prepPill', '🛠️ ' + (ratio == null ? '…' : Math.round(ratio * 100) + '%'));
+  $('pb').classList.toggle('ind', ratio == null); $('pbB').style.width = ratio == null ? '' : Math.round(ratio * 100) + '%';
+  if (sub != null) $('upSub').textContent = sub;
+}
+
+function upHide() { $('up').classList.remove('show'); pill('prepPill', ''); }
+$('prepPill').onclick = (e) => { e.stopPropagation(); upOpen = !$('up').classList.contains('show'); $('up').classList.toggle('show', upOpen); };
+$('up').onclick = () => { upOpen = false; $('up').classList.remove('show'); };
+
+// ---------------- player ----------------
+function partUrl(i) {
+  if (urls.has(i)) return urls.get(i);
+  if (!have.has(i) || !room.movie) return null;
+  if (!urls.has('L' + i)) {
+    urls.set('L' + i, true);
+    const mid = room.movie.id;
+    loadPart(mid, i).then((rec) => { urls.delete('L' + i); if (rec && room.movie && room.movie.id === mid) { urls.set(i, URL.createObjectURL(rec.blob)); trims.set(i, rec.trim || 0); } });
+  }
+  return null;
+}
+const trims = new Map();
+function tidyUrls(c) {
+  for (const [k, u] of urls) if (typeof k === 'number' && (k < c - 1 || k > c + 2) && !loaded.includes(u)) { URL.revokeObjectURL(u); urls.delete(k); }
+}
+function load(k, i) { const u = partUrl(i); if (!u || loaded[k] === u) return; loaded[k] = u; vids[k].src = u; vids[k].load(); }
+function show(k) { active = k; vids.forEach((v, i) => { v.classList.toggle('on', i === k); if (i !== k) { v.pause(); v.muted = true; } }); applyVolume(); }
+function applyVolume() { const v = vids[active]; v.volume = volume; v.muted = muted; $('volIcon').style.opacity = muted ? 0.4 : 1; }
+function message(h, p, icon, btn, btn2) {
+  $('msgH').textContent = h || ''; $('msgP').textContent = p || ''; $('msgIcon').innerHTML = icon || '';
+  const b = $('msgBtn'); if (btn) { b.style.display = ''; b.textContent = btn.text; b.onclick = btn.fn; } else b.style.display = 'none';
+  const b2 = $('msgBtn2'); if (btn2) { b2.style.display = ''; b2.textContent = btn2.text; b2.onclick = btn2.fn; } else b2.style.display = 'none';
+  $('msg').classList.toggle('show', !!h);
+}
+function showFatal(h, p) { joined = false; $('gate').style.display = 'flex'; $('gateTitle').textContent = h; $('gateSub').textContent = p; $('nameIn').style.display = 'none'; $('joinBtn').style.display = 'none'; }
+function setBuffering(on) {
+  myBuffering = on;
+  $('buffer').classList.toggle('show', on);
+  const late = on && catching();
+  if (lastBufSent !== on || lastBufLate !== late) { lastBufSent = on; lastBufLate = late; send({ t: 'buf', on, late }); }
+  checkWaiting();
+}
+let cdEl = null;
+function countdown(sec) {
+  if (sec <= 0) { if (cdEl) { cdEl.remove(); cdEl = null; } return; }
+  if (!cdEl) { cdEl = document.createElement('div'); cdEl.className = 'layer'; cdEl.style.pointerEvents = 'none'; cdEl.innerHTML = '<div class="count"></div>'; document.body.appendChild(cdEl); }
+  cdEl.firstChild.textContent = Math.ceil(sec);
+}
+
+// ---- the grey bar: the stretches of the movie that EVERYONE in the room already has, so it is the same on every
+// phone and only grows as fast as the slowest person. Parts can arrive out of order, so it can have gaps.
+let sharedSig = '';
+function sharedParts() {
+  if (!room.movie) return new Set();
+  const mid = room.movie.id, n = parts().length, sets = [have];
+  for (const p of live()) if (!p.late) sets.push(p.mid === mid ? p.have : new Set());
+  const out = new Set();
+  for (let i = 0; i < n; i++) if (sets.every((x) => x.has(i))) out.add(i);
+  return out;
+}
+function drawShared(T) {
+  const el = $('bufB'); if (!el) return;
+  const ps = parts(), got = sharedParts(), segs = []; let acc = 0, from = -1;
+  for (let i = 0; i < ps.length; i++) {
+    if (got.has(i) && from < 0) from = acc;
+    acc += ps[i].duration;
+    if ((!got.has(i) || i === ps.length - 1) && from >= 0) { segs.push([from, got.has(i) ? acc : acc - ps[i].duration]); from = -1; }
+  }
+  const sig = T + '|' + segs.join(';'); if (sig === sharedSig) return; sharedSig = sig;
+  if (!T || !segs.length) { el.style.background = 'none'; return; }
+  const c = '#ffffff66', pct = (x) => ((x / T) * 100).toFixed(3) + '%', stops = [];
+  for (const [a, b] of segs) stops.push(`transparent ${pct(a)}`, `${c} ${pct(a)}`, `${c} ${pct(b)}`, `transparent ${pct(b)}`);
+  const dir = getComputedStyle(el).direction === 'rtl' ? 'to left' : 'to right';
+  el.style.background = `linear-gradient(${dir}, ${stops.join(', ')})`;
+}
+
+function tick() {
+  if (!joined) return;
+  if (waiting) {
+    vids.forEach((v) => v.pause()); countdown(0); $('buffer').classList.remove('show');
+    return message(t('waitT'), room.owner || connected ? t('waitP') : t('waitEmpty'), '<div class="spin"></div>');
+  }
+  decideLate();
+  const T = total(), pos = position(), playing = room.status === 'playing';
+  $('live').classList.toggle('off', !playing);
+  $('liveTxt').textContent = playing ? t('playing') : room.auto ? t('loading') : room.status === 'paused' ? t('paused') : t('waitingPill');
+  $('playIcon').innerHTML = playing ? '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
+  const shown = Math.min(Math.max(pos, 0), T);
+  $('time').textContent = fmt(dragging ? +$('seek').value : shown) + ' / ' + fmt(T);
+  $('progB').style.width = (T ? ((dragging ? +$('seek').value : shown) / T) * 100 : 0) + '%';
+  $('seek').max = Math.floor(T); if (!dragging) $('seek').value = Math.floor(shown);
+  drawShared(T);
+
+  // download / upload indicator
+  if (room.movie) {
+    const n = parts().length;
+    if (iAmSource()) {
+      const others = live().filter((p) => p.cid !== cid), got = others.length ? Math.min(...others.map((p) => (p.mid === room.movie.id ? p.have.size : 0))) : 0;
+      pill('netPill', others.length ? (got >= n ? t('allGot') : t(others.length > 1 ? 'sentAll' : 'sentOne', { p: Math.round((got / n) * 100), r: mbs(txRate) })) : '');
+    } else pill('netPill', have.size >= n ? t('youHaveAll') : (srvBusy.size ? `⬇ ${mbs(rate)}MB/s · ` : '⬇ ') + `${Math.round((have.size / n) * 100)}%`);
+  } else pill('netPill', '');
+
+  if (!room.movie && (prepInfo || (peerPrep && connected))) {
+    vids.forEach((v) => v.pause()); setBuffering(false);
+    const pp = prepInfo || peerPrep;
+    return message(prepInfo ? t('prepMine', { n: pp.name }) : t('prepOther', { w: pp.who || t('someone'), n: pp.name }),
+      t('prepLong', { p: pp.pct }), '<div class="spin"></div>');
+  }
+  if (!room.movie) {
+    vids.forEach((v) => v.pause()); setBuffering(false);
+    if (!canManage()) return message(t('roomReady'), t('waitPick'));
+    return message(t('roomReady'), connected ? t('pickMine') : t('sendLink'), '', { text: t('pickMovie'), fn: () => $('pickBtn').click() });
+  }
+  if (iAmSource() && !have.size && !preparing) {
+    vids.forEach((v) => v.pause());
+    return message(t('needFileT'), t('needFileP'), '', { text: t('pickFile'), fn: () => { $('file').dataset.resume = '1'; $('file').click(); } });
+  }
+  if (iAmSource() && have.size < parts().length && !preparing && !sourceFile) {
+    // page was reloaded mid-way: parts we already cut are safe, the rest needs the file again
+    pill('netPill', t('pickAgain'));
+  }
+  if (!iAmSource() && !connected && room.movie.src !== SERVER_SRC && !have.has(currentIndex())) {
+    vids.forEach((v) => v.pause()); setBuffering(false);
+    return message(t('waitOwnerT'), t('waitOwnerP'), '<div class="spin"></div>');
+  }
+  const waitStart = playing && now() < room.startedAt;  // short countdown so both start on the same frame
+  countdown(waitStart && !room.auto ? (room.startedAt - now()) / 1000 : 0);
+  if (pos >= T) { vids.forEach((v) => v.pause()); setBuffering(false); return message(t('endT'), t('endP'), '', { text: t('recapS2'), fn: openRecap }, canCtl(cid) ? { text: t('again'), fn: () => act('seek', { to: 0 }) } : null); }
+  message('');
+
+  const loc = locate(pos); if (!loc) return;
+  const c = loc.i, url = partUrl(c);
+  tidyUrls(c);
+  if (!url) { if (iAmSource()) ensurePart(c); else pumpServer(); vids.forEach((v) => v.pause()); setBuffering(playing || room.auto); return; }
+  if (iAmSource() && c + 1 < parts().length && !have.has(c + 1)) ensurePart(c + 1);
+  if (loaded[active] !== url) { if (loaded[1 - active] === url) show(1 - active); else load(active, c); }
+  if (c + 1 < parts().length && parts()[c].duration - loc.t < 20) load(1 - active, c + 1);
+
+  const el = vids[active];
+  if (el.readyState >= 3 || (!playing && el.readyState >= 2)) { stallSince = 0; setBuffering(false); }
+  else if (playing || room.auto) { stallSince = stallSince || Date.now(); if (Date.now() - stallSince > 1500) setBuffering(true); }
+  if (el.readyState < 1) return;
+  const target = (trims.get(c) || 0) + loc.t, diff = target - el.currentTime;
+  // a newcomer is "in step" once the part at the live position is playing right there; from then on a stall pauses everyone as usual
+  if (catching() && (playing ? el.readyState >= 3 : el.readyState >= 2) && !el.seeking && Math.abs(diff) < 0.6) lateState = 2;
+  if (playing && waitStart) { if (!el.paused) el.pause(); if (Math.abs(diff) > 0.12) el.currentTime = target; return; }
+  if (playing) {
+    if (Math.abs(diff) > 1.0) { el.currentTime = target; el.playbackRate = 1; }
+    else if (Math.abs(diff) > 0.1) el.playbackRate = 1 + Math.max(-0.07, Math.min(0.07, diff * 0.5));
+    else el.playbackRate = 1;
+    if (el.paused) el.play().catch(() => { if (!muted) { muted = true; applyVolume(); $('soundBtn').classList.add('show'); } el.play().catch(() => {}); });
+  } else {
+    if (!el.paused) el.pause();
+    if (Math.abs(diff) > 0.12) el.currentTime = target;
+  }
+}
+let stallSince = 0;
+
+// ---------------- controls ----------------
+let askedAt0 = 0;
+function askOwner() {
+  if (Date.now() - askedAt0 < 15000) return toast(t('askWait'));
+  const to = live().filter((p) => p.cid === room.owner || p.cid === room.boss || (room.lockCtl && hasCtl(p.cid)));
+  if (!to.length) return toast(t('ctlLocked'));
+  const what = room.status === 'playing' ? 'pause' : 'play';
+  askedAt0 = Date.now(); to.forEach((p) => sendTo(p, { t: 'ask', what })); toast(t(what === 'pause' ? 'askSent' : 'askSentPlay'));
+}
+let askT = null;
+function showAsk(p, what) {
+  $('askTx').textContent = t(what === 'pause' ? 'askPause' : 'askPlay', { n: shown(p.cid, p.name) });
+  $('askYes').textContent = t(what === 'pause' ? 'doPause' : 'doPlay'); $('askNo').textContent = t('ignore');
+  $('askYes').onclick = (e) => { e.stopPropagation(); $('ask').classList.remove('show'); act(what); };
+  $('askNo').onclick = (e) => { e.stopPropagation(); $('ask').classList.remove('show'); };
+  $('ask').classList.add('show'); ding(); clearTimeout(askT); askT = setTimeout(() => $('ask').classList.remove('show'), 15000);
+}
+const ctlOk = () => (canCtl(cid) ? true : (askOwner(), false));
+$('playBtn').onclick = () => ctlOk() && act(room.status === 'playing' ? 'pause' : 'play');
+$('back10').onclick = () => (canCtl(cid) ? act('seek', { to: position() - 10 }) : toast(t('ctlLocked')));
+$('fwd10').onclick = () => (canCtl(cid) ? act('seek', { to: position() + 10 }) : toast(t('ctlLocked')));
+$('seek').addEventListener('input', () => { dragging = true; });
+$('seek').addEventListener('change', (e) => { dragging = false; if (canCtl(cid)) act('seek', { to: +e.target.value }); else toast(t('ctlLocked')); });
+$('soundBtn').onclick = (e) => { e.stopPropagation(); muted = false; applyVolume(); vids[active].play().catch(() => {}); $('soundBtn').classList.remove('show'); };
+$('muteBtn').onclick = () => { $('soundBtn').classList.remove('show'); muted = !muted; if (!muted && volume === 0) { volume = 1; $('vol').value = 1; } applyVolume(); };
+$('vol').oninput = (e) => { volume = +e.target.value; muted = volume === 0; applyVolume(); };
+$('fsBtn').onclick = () => {
+  const d = document.documentElement, v = vids[active];
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (d.requestFullscreen) d.requestFullscreen().catch(() => v.webkitEnterFullscreen && v.webkitEnterFullscreen());
+  else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+};
+// regular members get a plain share button up top; the owner (or stand-in) gets the settings menu
+function syncMenu() {
+  const m = canManage();
+  $('menuBtn').style.display = m ? '' : 'none'; $('shareTop').style.display = m ? 'none' : '';
+  if (!m) $('menu').classList.remove('show');
+  $('namesBtn').classList.toggle('on', !room.hideNames); $('ctlBtn').classList.toggle('on', !room.lockCtl); $('emoBtn').classList.toggle('on', !room.emo);
+  const cc = canCtl(cid); $('bar').classList.toggle('locked', !cc); $('seek').disabled = !cc;
+  if (namesHidden()) { $('members').classList.remove('show'); try { if (picked.size) { picked.clear(); drawChips(); } } catch (e) {} }
+}
+$('ctlBtn').onclick = (e) => { e.stopPropagation(); act('ctl', { all: !!room.lockCtl }); };
+$('emoBtn').onclick = (e) => { e.stopPropagation(); act('emo', room.emo ? { any: true } : { any: false, list: reacts }); };
+$('namesBtn').onclick = (e) => { e.stopPropagation(); act('names', { show: !!room.hideNames }); };
+$('shareTop').onclick = (e) => { e.stopPropagation(); $('shareBtn').click(); };
+$('menuBtn').onclick = (e) => { e.stopPropagation(); $('members').classList.remove('show'); $('menu').classList.toggle('show'); };
+document.addEventListener('click', (e) => { if (!e.target.closest('.panel')) { $('menu').classList.remove('show'); $('members').classList.remove('show'); } });
+$('pickBtn').onclick = () => {
+  if (!canManage()) return toast(t('onlyMgr'));
+  if (preparing) return toast(t('busyPrep'));
+  if (room.movie && !confirm(t('changeAsk'))) return;
+  $('menu').classList.remove('show'); delete $('file').dataset.resume; $('file').click();
+};
+$('file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) pickMovie(f, !!$('file').dataset.resume); };
+$('deleteBtn').onclick = async () => {
+  if (!canManage()) return toast(t('onlyMgr'));
+  if (!room.movie || !confirm(t('delAsk'))) return;
+  const dm = room.movie.id; act('delete'); srvDelete(dm); $('menu').classList.remove('show');
+};
+$('shareBtn').onclick = async () => {
+  $('menu').classList.remove('show');
+  const url = location.origin + '/r/' + roomId;
+  try { if (navigator.share) await navigator.share({ title: t('shareTitle'), url }); else { await navigator.clipboard.writeText(url); toast(t('copied')); } }
+  catch (e) { try { await navigator.clipboard.writeText(url); toast(t('copied')); } catch (_) { prompt(t('copyIt'), url); } }
+};
+addEventListener('keydown', (e) => { if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); $('playBtn').click(); } });
+addEventListener('beforeunload', (ev) => { if (iAmSource() && live().some((p) => p.cid !== cid && p.have.size < parts().length)) { ev.preventDefault(); ev.returnValue = ''; } });
+let idleT; const wake = () => { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (joined && room.status === 'playing' && !document.querySelector('.tray.show, .chatbar.show')) document.body.classList.add('idle'); }, 3500); };
+['mousemove', 'touchstart', 'keydown', 'click'].forEach((e) => addEventListener(e, wake, { passive: true })); wake();
+// old files from other movies are cleaned up when a new one starts; ask the browser not to evict ours
+navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {});
+
+// ---------------- reactions + quick chat ----------------
+// the reaction tray is editable: ✏️ turns into + and puts a red − on each emoji; + opens the keyboard and only emojis get added
+const isEmoji = (x) => typeof x === 'string' && x.length <= 16
+  && /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u200d|\ufe0f|\u20e3|[#*0-9])+$/u.test(x)
+  && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(x);
+const graphemes = (x) => (typeof Intl !== 'undefined' && Intl.Segmenter
+  ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(x)].map((g) => g.segment) : Array.from(x));
+const DEFAULT_REACTS = ['❤️', '😂', '😍', '😮', '😢', '🔥', '👏', '👍'];
+let reacts = (() => { try { const a = JSON.parse(store.get('wr_reacts')); if (Array.isArray(a)) return a.filter(isEmoji).slice(0, 30); } catch (e) {} return DEFAULT_REACTS.slice(); })();
+const saveReacts = () => store.set('wr_reacts', JSON.stringify(reacts));
+// ---- what the room did during this movie: reactions per moment, per emoji, per person, and who watched
+const BINS = 120;
+let stats = null, statsDirty = false;
+function statsFor() {
+  const mid = room.movie && room.movie.id; if (!mid) return null;
+  if (!stats || stats.mid !== mid) {
+    try { stats = JSON.parse(store.get('wr2_stats_' + roomId)); } catch (e) { stats = null; }
+    if (!stats || stats.mid !== mid) stats = { mid, name: room.movie.name, heat: new Array(BINS).fill(0), emo: {}, who: {}, seen: {} };
+  }
+  return stats;
+}
+function noteReact(e, c, name) {
+  const st = statsFor(), T = total(); if (!st || !T) return;
+  const b = Math.min(BINS - 1, Math.max(0, Math.floor((Math.min(position(), T) / T) * BINS)));
+  st.heat[b]++; st.emo[e] = (st.emo[e] || 0) + 1;
+  const w = st.who[c] || (st.who[c] = { n: name || t('guest'), k: 0 }); w.k++; w.n = name || w.n;
+  statsDirty = true; drawHeat();
+}
+function drawHeat() {
+  const st = statsFor(), el = $('heat');
+  if (!st) { el.replaceChildren(); return; }
+  const mx = Math.max(...st.heat); if (!mx) { el.replaceChildren(); return; }
+  if (el.childElementCount !== BINS) el.replaceChildren(...st.heat.map(() => document.createElement('i')));
+  st.heat.forEach((v, k) => { el.children[k].style.height = v ? Math.max(2, Math.round((v / mx) * 14)) + 'px' : '0'; });
+}
+setInterval(() => {
+  const st = statsFor(); if (!st) return;
+  if (room.status === 'playing') {   // who's watching
+    const add = (c, n) => { if (c && !st.seen[c]) { st.seen[c] = n || t('guest'); statsDirty = true; } };
+    add(cid, store.get('wr_name')); live().forEach((p) => add(p.cid, p.name));
+  }
+  if (statsDirty) { statsDirty = false; store.set('wr2_stats_' + roomId, JSON.stringify(st)); }
+  drawHeat();
+}, 4000);
+// ---- the recap card: drawn on a canvas so it can be shared as a picture (story / status)
+function fmtLong(sec) { return fmt(sec); }
+async function recapCanvas() {
+  const st = statsFor() || { heat: new Array(BINS).fill(0), emo: {}, who: {}, seen: {}, name: room.movie ? room.movie.name : '' };
+  const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d'); if (!x.roundRect) x.roundRect = function (a, b, c, d) { this.rect(a, b, c, d); };
+  const rtl = window.I18N.rtl, F = (w, px) => `${w} ${px}px Cairo, system-ui, sans-serif`;
+  try { await document.fonts.load(F(800, 40)); } catch (e) {}
+  const g = x.createRadialGradient(W * 0.75, 120, 40, W * 0.5, H * 0.4, H); g.addColorStop(0, '#163a28'); g.addColorStop(0.45, '#0a1510'); g.addColorStop(1, '#07080b');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.direction = rtl ? 'rtl' : 'ltr'; x.textAlign = 'start'; x.textBaseline = 'alphabetic';
+  const X0 = rtl ? W - 80 : 80, line = (txt, y, font, color) => { x.font = font; x.fillStyle = color; x.fillText(txt, X0, y, W - 160); };
+  try { const im = new Image(); im.src = '/icon-192.webp'; await im.decode(); x.drawImage(im, rtl ? 80 : W - 80 - 120, 70, 120, 120); } catch (e) {}
+  line('STONX · WATCH TOGETHER', 120, F(800, 26), '#8a909c');
+  const noEmo = (str) => { let o = String(str); for (const e of (window.EMO ? window.EMO.split(o) : [])) o = o.replace(e, ''); return o.replace(/\s+/g, ' ').trim(); };
+  line(noEmo(t('recapTitle')), 190, F(800, 44), '#38e07b');
+  let nm = st.name || (room.movie && room.movie.name) || ''; x.font = F(800, 72); while (nm.length > 4 && x.measureText(nm).width > W - 160) nm = nm.slice(0, -2);
+  if (nm !== (st.name || '')) nm += '…';
+  line(nm, 300, F(800, 72), '#ffffff');
+  const total = Object.values(st.emo).reduce((a, b) => a + b, 0);
+  const topE = Object.entries(st.emo).sort((a, b) => b[1] - a[1])[0];
+  const topW = namesHidden() ? null : Object.values(st.who).sort((a, b) => b.k - a.k)[0];
+  const mx = Math.max(...st.heat), best = mx ? st.heat.indexOf(mx) : -1, T = total0();
+  const tiles = [
+    [String(total), t('recapReacts')],
+    [topE ? topE[0] : '—', t('recapTopEmo')],
+    [best >= 0 && T ? fmt(((best + 0.5) / BINS) * T) : '—', t('recapBest')],
+    [topW ? topW.n : '—', t('recapTop')],
+  ];
+  let emoImg = null; const eu = topE && window.EMO && window.EMO.url(topE[0]);
+  if (eu) try { emoImg = new Image(); emoImg.src = eu; await emoImg.decode(); } catch (e) { emoImg = null; }
+  tiles.forEach(([big, small], k) => {
+    const cw = (W - 160 - 30) / 2, ch = 190, col = k % 2, row = Math.floor(k / 2);
+    const left = rtl ? W - 80 - cw - col * (cw + 30) : 80 + col * (cw + 30), top = 370 + row * (ch + 30);
+    x.fillStyle = '#ffffff10'; x.beginPath(); x.roundRect(left, top, cw, ch, 28); x.fill();
+    const tx = rtl ? left + cw - 36 : left + 36;
+    if (k === 1 && emoImg) { x.drawImage(emoImg, rtl ? tx - 84 : tx, top + 26, 84, 84); x.font = F(600, 30); x.fillStyle = '#9aa0aa'; x.fillText(small, tx, top + 152); return; }
+    let b = big; x.font = F(800, 64); while (b.length > 2 && x.measureText(b).width > cw - 72) b = b.slice(0, -2);
+    x.fillStyle = '#fff'; x.fillText(b !== big ? b + '…' : b, tx, top + 100);
+    x.font = F(600, 30); x.fillStyle = '#9aa0aa'; x.fillText(small, tx, top + 152);
+  });
+  // the reaction curve over the whole movie
+  const gy = 860, gh = 170; x.font = F(700, 30); x.fillStyle = '#cfd3da'; x.fillText(t('recapMoments'), X0, gy - 24);
+  x.fillStyle = '#ffffff0d'; x.beginPath(); x.roundRect(80, gy, W - 160, gh, 24); x.fill();
+  if (mx) {
+    const bw = (W - 200) / BINS; x.direction = 'ltr';
+    st.heat.forEach((v, k) => { if (!v) return; const h = Math.max(6, (v / mx) * (gh - 40)); const gx = 100 + k * bw;
+      const gg = x.createLinearGradient(0, gy + gh - 20 - h, 0, gy + gh - 20); gg.addColorStop(0, '#ffd166'); gg.addColorStop(1, '#ff8a3d'); x.fillStyle = gg;
+      x.beginPath(); x.roundRect(gx, gy + gh - 20 - h, Math.max(2, bw - 2), h, 3); x.fill(); });
+    x.direction = rtl ? 'rtl' : 'ltr';
+  } else { x.font = F(600, 28); x.fillStyle = '#6b717c'; x.textAlign = 'center'; x.fillText(t('recapNone'), W / 2, gy + gh / 2 + 10); x.textAlign = 'start'; }
+  // who watched
+  const names = Object.values(st.seen);
+  line(t('recapWho'), 1110, F(700, 30), '#cfd3da');
+  let who = namesHidden() ? t('recapPeople', { n: names.length || 1 }) : names.join(' · ') || (store.get('wr_name') || '');
+  x.font = F(800, 40); while (who.length > 4 && x.measureText(who).width > W - 160) who = who.slice(0, -2);
+  line(who, 1170, F(800, 40), '#ffffff');
+  x.font = F(600, 26); x.fillStyle = '#6b717c'; x.textAlign = 'center'; x.direction = 'ltr';
+  const d0 = new Date(); x.fillText('stonx-watch-room.vercel.app  ·  ' + `${d0.getDate()}/${d0.getMonth() + 1}/${d0.getFullYear()}`, W / 2, H - 50);
+  return cv;
+}
+const total0 = () => total();
+let recapBlob = null;
+async function openRecap() {
+  const cv = await recapCanvas();
+  recapBlob = await new Promise((r) => cv.toBlob(r, 'image/png'));
+  $('recapImg').src = URL.createObjectURL(recapBlob); $('recap').classList.add('show');
+  $('menu').classList.remove('show');
+}
+$('recapShare').onclick = async () => {
+  const f = new File([recapBlob], 'stonx-recap.png', { type: 'image/png' });
+  try { if (navigator.canShare && navigator.canShare({ files: [f] })) return await navigator.share({ files: [f], title: t('recapTitle') }); } catch (e) { if (e && e.name === 'AbortError') return; }
+  $('recapSave').click();
+};
+$('recapSave').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(recapBlob); a.download = 'stonx-recap.png'; a.click(); };
+$('recapClose').onclick = () => $('recap').classList.remove('show');
+$('recapBtn').onclick = (e) => { e.stopPropagation(); openRecap(); };
+$('recapShare').textContent = t('recapShare'); $('recapSave').textContent = t('recapSave');
+function flyEmoji(e) {
+  const fx = $('fx'); if (fx.childElementCount > 70) fx.firstChild.remove();   // keep bursts light on the phone
+  const s = document.createElement('span');
+  s.textContent = e;
+  s.style.left = 6 + Math.random() * 26 + '%';
+  s.style.fontSize = 28 + Math.random() * 16 + 'px';
+  s.style.setProperty('--dx1', Math.random() * 30 - 15 + 'px');
+  s.style.setProperty('--dx', Math.random() * 140 - 70 + 'px');
+  $('fx').appendChild(s);
+  setTimeout(() => s.remove(), 3000);
+}
+function addChat(text, mine, who, priv, meta) {
+  const d = document.createElement('div'), n = document.createElement('span');
+  d.className = mine ? 'me' : 'peer';
+  if (meta && meta.re) { const q = document.createElement('span'); q.className = 'q'; q.textContent = '↩ ' + (meta.re.c === cid ? t('you') : shown(meta.re.c, meta.re.n)) + ': ' + meta.re.x; d.append(q); }
+  n.className = 'who'; n.textContent = (mine ? t('you') : who || t('guest')) + ':';
+  d.append(n);
+  if (meta) d.onclick = (e) => { e.stopPropagation(); if (d._held) { d._held = false; return; } startReply({ c: meta.c, n: meta.n, x: text }); };   // tap a message to answer it
+  if (meta && meta.id) { d.dataset.mid = meta.id; msgInfo.set(meta.id, { priv: !!priv, author: meta.c, to: meta.to || null }); holdToReact(d, meta.id); }
+  if (priv) { const a = document.createElement('span'); a.className = 'at'; a.textContent = '@'; d.append(a); }   // a private message, just for the people mentioned
+  d.append(document.createTextNode(text));
+  const log = $('chatlog'); log.insertBefore(d, $('typing'));
+  while (log.children.length > 6) log.firstChild.remove();
+  keepShown(d);
+  if (meta && meta.id) drawMsgReacts(meta.id);
+}
+// a message fades after 8s; a new reaction (or holding it) brings it back for another 8s so everyone sees it
+function keepShown(d, ms = 8000) {
+  clearTimeout(d._fade); clearTimeout(d._gone); d.style.opacity = '';
+  d._fade = setTimeout(() => { if (d.classList.contains('held')) return keepShown(d, 3000); d.style.opacity = '0'; d._gone = setTimeout(() => d.remove(), 800); }, ms);
+}
+// ---- reactions on messages: press and hold a message (like WhatsApp), pick one of the room's emojis; the same one
+// again takes it off, another one replaces it. Everyone sees them under the message; tap them to see who.
+const msgReacts = new Map();   // message id -> Map(cid -> { e, n })
+const msgInfo = new Map();     // message id -> { priv, author, to }
+const newMsgId = () => cid.slice(0, 6) + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const cleanId = (x) => (typeof x === 'string' && /^[a-z0-9]{6,40}$/i.test(x) ? x : null);
+function holdToReact(d, id) {
+  let tm = null, x0 = 0, y0 = 0;
+  const stop = () => { clearTimeout(tm); tm = null; };
+  const fire = () => { stop(); if ($('mpick')._id === id) return; d._held = true; openMsgPick(d, id); try { navigator.vibrate && navigator.vibrate(25); } catch (er) {} };
+  d.addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; stop(); tm = setTimeout(fire, 420); });
+  d.addEventListener('pointermove', (e) => { if (tm && Math.hypot(e.clientX - x0, e.clientY - y0) > 12) stop(); });
+  ['pointerup', 'pointerleave'].forEach((ev) => d.addEventListener(ev, stop));
+  // phones turn a long press into a "context menu" (and cancel the pointer) — treat that as the hold itself
+  d.addEventListener('contextmenu', (e) => { e.preventDefault(); fire(); });
+  d.addEventListener('selectstart', (e) => e.preventDefault());
+}
+function closeMsgPick() {
+  const pk = $('mpick'); pk.classList.remove('show'); pk._id = null;
+  document.querySelectorAll('.chatlog div.held').forEach((x) => { x.classList.remove('held'); keepShown(x, 4000); });
+}
+function openMsgPick(d, id) {
+  if (isMuted(cid)) return toast(t('mutedNow'));
+  closeMsgPick();
+  const pk = $('mpick'), mine = (msgReacts.get(id) || new Map()).get(cid);
+  pk.replaceChildren(...(emoSet() || reacts).map((e) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = e; if (mine && mine.e === e) b.className = 'on';
+    b.onpointerdown = (ev) => ev.preventDefault();
+    b.onclick = (ev) => { ev.stopPropagation(); reactToMsg(id, mine && mine.e === e ? '' : e); closeMsgPick(); };
+    return b;
+  }));
+  d.classList.add('held'); clearTimeout(d._fade); clearTimeout(d._gone); d.style.opacity = '';
+  pk._id = id; pk.classList.add('show'); pk.scrollLeft = 0;
+  const r = d.getBoundingClientRect(), w = pk.offsetWidth, h = pk.offsetHeight;
+  pk.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  pk.style.top = Math.max(8, r.top - h - 8) + 'px';
+}
+document.addEventListener('pointerdown', (e) => { if ($('mpick').classList.contains('show') && !e.target.closest('#mpick')) setTimeout(closeMsgPick, 0); });
+function setMsgReact(id, who, e, n) {
+  if (!msgReacts.has(id)) { msgReacts.set(id, new Map()); if (msgReacts.size > 200) msgReacts.delete(msgReacts.keys().next().value); }
+  const m = msgReacts.get(id); if (e) m.set(who, { e, n }); else m.delete(who);
+  drawMsgReacts(id, true);
+}
+function reactToMsg(id, e) {
+  if (isMuted(cid)) return toast(t('mutedNow'));
+  if (e && emoSet() && !emoSet().includes(e)) return;
+  setMsgReact(id, cid, e, store.get('wr_name') || t('guest'));
+  const info = msgInfo.get(id) || {}, msg = { t: 'mreact', id, e: e || '' };
+  if (!info.priv) return send(msg);
+  // a private (@) message: the reaction only goes to the people who could see it
+  const ok = new Set([info.author, ...(info.to || [])]);
+  live().filter((p) => ok.has(p.cid)).forEach((p) => sendTo(p, msg));
+}
+function onMsgReact(p, m) {
+  const id = cleanId(m.id); if (!id || isMuted(p.cid)) return;
+  const e = m.e === '' ? '' : isEmoji(m.e) ? m.e : null; if (e === null) return;
+  if (e && room.emo && p.cid !== room.owner && !room.emo.includes(e)) return;
+  setMsgReact(id, p.cid, e, p.name);
+}
+function drawMsgReacts(id, bump) {
+  const d = document.querySelector(`.chatlog div[data-mid="${id}"]`); if (!d) return;
+  let row = d.querySelector('.rx'); if (!row) { row = document.createElement('span'); row.className = 'rx'; d.append(row); }
+  const by = new Map();
+  for (const [c, r] of msgReacts.get(id) || []) { if (!by.has(r.e)) by.set(r.e, []); by.get(r.e).push([c, r.n]); }
+  row.replaceChildren(...[...by].map(([e, who]) => {
+    const b = document.createElement('b'); b.textContent = e + (who.length > 1 ? ' ' + who.length : '');
+    if (who.some(([c]) => c === cid)) b.className = 'mine';
+    b.onclick = (ev) => { ev.stopPropagation(); keepShown(d); toast(e + ' ' + (namesHidden() ? who.length : who.map(([c, n]) => (c === cid ? t('you') : shown(c, n))).join('، '))); };
+    return b;
+  }));
+  if (bump && !d.classList.contains('held')) keepShown(d);
+}
+const editBtn = document.createElement('button'), emojiIn = document.createElement('input');
+editBtn.type = 'button'; editBtn.className = 'edit'; editBtn.setAttribute('aria-label', t('aEdit'));
+emojiIn.setAttribute('aria-label', t('aAddEmoji')); emojiIn.autocomplete = 'off';
+function setEditing(on) { $('tray').classList.toggle('editing', on); if (!on) emojiIn.blur(); stopBurst(); }
+// a quick tap sends one; press and hold (without sliding) and it keeps flying, faster and faster, until you let go.
+// sliding the row left/right to scroll never sends anything.
+let burstT = null, press = null;
+function stopBurst() { clearTimeout(burstT); burstT = null; if (press) { clearTimeout(press.t); press = null; } }
+const editing = () => $('tray').classList.contains('editing');
+const react1 = (e) => { if (isMuted(cid)) { stopBurst(); return toast(t('mutedNow')); } if (emoSet() && !emoSet().includes(e)) return; flyEmoji(e); noteReact(e, cid, store.get('wr_name')); send({ t: 'react', e }); };
+function muteClose() { stopBurst(); $('tray').classList.remove('show'); $('chatbar').classList.remove('show'); try { $('chatIn').blur(); } catch (e) {} typingOff(); hideMention(); }
+function updateReactBtn() { $('reactBtn').textContent = (emoSet() || reacts)[0] || '😊'; }
+// the tray shows my own emojis, or the owner's set when the owner has limited them
+function renderTray() {
+  const set = emoSet();
+  $('trayList').replaceChildren(...(set || reacts).map(emojiButton));
+  editBtn.style.display = set ? 'none' : ''; if (set) setEditing(false);
+  updateReactBtn();
+}
+const pushEmo = () => { if (room.emo && cid === room.owner) act('emo', { any: false, list: reacts }); };   // keep the shared set in step with mine
+function startBurst(e) {
+  clearTimeout(burstT);
+  let gap = 260;
+  const fire = () => { react1(e); gap = Math.max(55, gap * 0.85); burstT = setTimeout(fire, gap); };
+  fire();
+}
+['pointercancel', 'blur'].forEach((t) => addEventListener(t, stopBurst));
+addEventListener('pointerup', () => setTimeout(stopBurst, 0));
+function emojiButton(e) {
+  const b = document.createElement('button'), x = document.createElement('span');
+  b.type = 'button'; b.textContent = e; x.className = 'del'; x.textContent = '−'; b.appendChild(x);
+  b.onclick = (ev) => {
+    ev.stopPropagation();
+    if (editing() && ev.target === x) { reacts = reacts.filter((r) => r !== e); saveReacts(); b.remove(); updateReactBtn(); pushEmo(); }
+  };
+  b.onpointerdown = (ev) => {
+    if (editing() || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+    stopBurst();
+    const me = { b, x: ev.clientX, y: ev.clientY, held: false };
+    me.t = setTimeout(() => { if (press === me) { me.held = true; startBurst(e); press = me; } }, 280);
+    press = me;
+  };
+  b.onpointermove = (ev) => { if (press && press.b === b && !press.held && Math.hypot(ev.clientX - press.x, ev.clientY - press.y) > 8) stopBurst(); };
+  b.onpointerup = () => { if (!press || press.b !== b) return; const held = press.held; stopBurst(); if (!held) react1(e); };
+  b.onpointerleave = (ev) => { if (ev.pointerType === 'mouse') stopBurst(); };
+  b.oncontextmenu = (ev) => ev.preventDefault();
+  return b;
+}
+editBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.12 2.12 0 0 0-3-3L5 17v3z"/><path d="M14 8l3 3"/></svg><span class="plus">+</span>';
+editBtn.appendChild(emojiIn);
+editBtn.onclick = (ev) => { ev.stopPropagation(); if (!$('tray').classList.contains('editing')) setEditing(true); else emojiIn.focus(); };
+emojiIn.onclick = (ev) => ev.stopPropagation();
+emojiIn.oninput = () => {
+  const add = graphemes(emojiIn.value).filter((g) => isEmoji(g) && !reacts.includes(g));
+  emojiIn.value = '';                                      // plain text is simply dropped
+  for (const g of add) { if (reacts.length >= 30) break; reacts.push(g); $('trayList').appendChild(emojiButton(g)); }
+  if (add.length) { saveReacts(); updateReactBtn(); pushEmo(); const l = $('trayList'); l.scrollLeft = l.scrollWidth; }
+};
+$('tray').appendChild(editBtn);
+renderTray();
+$('reactBtn').onclick = (e) => { e.stopPropagation(); if (isMuted(cid)) return toast(t('mutedNow')); $('chatbar').classList.remove('show'); setEditing(false); $('tray').classList.toggle('show'); };
+$('chatBtn').onclick = (e) => {
+  e.stopPropagation(); if (isMuted(cid)) return toast(t('mutedNow')); $('tray').classList.remove('show');
+  const open = $('chatbar').classList.toggle('show'); if (open) $('chatIn').focus();
+};
+// ---- "so-and-so is typing…": goes only to whoever will get the message (the people mentioned, or everyone)
+const typers = new Map();   // peer id -> { name, until }
+function drawTyping() {
+  const now0 = Date.now(); for (const [k, v] of typers) if (v.until < now0) typers.delete(k);
+  const n = [...typers.values()].map((v) => shown(v.cid, v.name)), el = $('typing');
+  if (!n.length) { el.replaceChildren(); return; }
+  const txt = n.length === 1 ? t('typing1', { a: n[0] }) : n.length === 2 ? t('typing2', { a: n[0], b: n[1] }) : t('typingN', { n: n.length });
+  const dots = document.createElement('i'); dots.innerHTML = '<b></b><b></b><b></b>';
+  el.replaceChildren(dots, document.createTextNode(txt));
+}
+setInterval(drawTyping, 1000);
+let typingTo = null, typingAt = 0;   // ids told "I'm typing", and when
+function typingOff() { if (typingTo) { live().filter((p) => typingTo.has(p.id)).forEach((p) => sendTo(p, { t: 'typing', on: false })); typingTo = null; } }
+function typingPing() {
+  if (isMuted(cid)) return typingOff();
+  if (cid === room.owner && /(^|\s)[#£]\S*$/.test($('chatIn').value)) return typingOff();   // the owner's # command isn't chat
+  if (!$('chatIn').value.trim()) return typingOff();
+  const to = picked.size ? live().filter((p) => picked.has(p.cid)) : live(), ids = new Set(to.map((p) => p.id));
+  if (typingTo) for (const p of live()) if (typingTo.has(p.id) && !ids.has(p.id)) sendTo(p, { t: 'typing', on: false });   // mention list changed
+  const fresh = !typingTo || [...ids].some((i) => !typingTo.has(i));
+  if (fresh || Date.now() - typingAt > 3000) { to.forEach((p) => sendTo(p, { t: 'typing', on: true })); typingAt = Date.now(); }
+  typingTo = ids;
+}
+$('chatIn').addEventListener('input', typingPing);
+$('chatIn').addEventListener('blur', typingOff);
+$('chatbar').onsubmit = (e) => {
+  e.preventDefault();
+  const msg = $('chatIn').value.trim().slice(0, 120); if (!msg) return;
+  if (isMuted(cid)) { muteClose(); return toast(t('mutedNow')); }
+  const re = replyTo ? { c: replyTo.c, n: replyTo.n, x: replyTo.x.slice(0, 60) } : undefined;
+  const id = newMsgId(), mineMeta = { c: cid, n: store.get('wr_name') || t('guest'), re, id };
+  if (picked.size) {
+    const to = live().filter((p) => picked.has(p.cid));
+    if (!to.length) return toast(t('pickedGone'));
+    mineMeta.to = to.map((p) => p.cid);
+    to.forEach((p) => sendTo(p, { t: 'chat', text: msg, to: true, re, id }));
+    addChat(msg, true, '', true, mineMeta);
+  } else { addChat(msg, true, '', false, mineMeta); send({ t: 'chat', text: msg, re, id }); }
+  typingTo = null; $('chatIn').value = ''; picked.clear(); drawChips(); hideMention(); replyTo = null; drawReply();
+};
+// ---- @mentions: type @ to pick people; the message then goes only to them (with an @ before it, no names)
+const picked = new Map();   // cid -> name
+let atFrom = -1, atList = [], atHi = 0;
+let replyTo = null;   // { c, n, x } — the message being answered
+const cleanRe = (r) => (r && typeof r === 'object' && typeof r.x === 'string' ? { c: String(r.c || ''), n: String(r.n || '').slice(0, 24), x: r.x.slice(0, 60) } : null);
+function syncAbove() { const h = $('above').offsetHeight; document.body.style.setProperty('--ab', (h ? h + 8 : 0) + 'px'); }
+function drawReply() {
+  const el = $('rq');
+  if (!replyTo) { el.classList.remove('show'); el.replaceChildren(); return syncAbove(); }
+  const tx = document.createElement('span'), b = document.createElement('b'), x = document.createElement('span');
+  tx.className = 'tx'; b.textContent = t('replyTo', { n: replyTo.c === cid ? t('you') : shown(replyTo.c, replyTo.n) }); tx.append(b, document.createTextNode(replyTo.x));
+  x.className = 'x'; x.textContent = '✕'; x.onpointerdown = (e) => e.preventDefault(); x.onclick = (e) => { e.stopPropagation(); replyTo = null; drawReply(); $('chatIn').focus(); };
+  el.replaceChildren(tx, x); el.classList.add('show'); syncAbove();
+}
+function startReply(q) {
+  if (isMuted(cid)) return toast(t('mutedNow'));
+  replyTo = q; $('tray').classList.remove('show'); $('chatbar').classList.add('show'); drawReply(); $('chatIn').focus();
+}
+function drawChips() {
+  $('chips').replaceChildren(...[...picked].map(([c, name]) => {
+    const ch = document.createElement('span'); ch.className = 'chip'; ch.textContent = '@' + name;
+    ch.onpointerdown = (e) => e.preventDefault();
+    ch.onclick = (e) => { e.stopPropagation(); picked.delete(c); drawChips(); $('chatIn').focus(); };
+    return ch;
+  }));
+  syncAbove();
+}
+function hideMention() { atFrom = -1; $('mention').classList.remove('show'); }
+function pickMention(p) {
+  const el = $('chatIn'), v = el.value, end = el.selectionStart ?? v.length;
+  el.value = v.slice(0, atFrom) + v.slice(end); el.setSelectionRange(atFrom, atFrom);
+  if (atMode === '£') {
+    if (cid === room.owner) { const on = hasCtl(p.cid); act(on ? 'ctlOff' : 'ctlOn', { cid: p.cid }); toast(t(on ? 'ctlTookX' : 'ctlGaveX', { n: p.name || t('guest') })); }
+    hideMention(); el.focus(); typingPing(); return;
+  }
+  if (atMode === '#') {
+    if (cid === room.owner) { const on = isMuted(p.cid); act(on ? 'unmute' : 'mute', { cid: p.cid }); toast(t(on ? 'unmutedX' : 'mutedX', { n: p.name || t('guest') })); }
+    hideMention(); el.focus(); typingPing(); return;
+  }
+  picked.set(p.cid, p.name || t('guest')); drawChips(); hideMention(); el.focus();
+}
+function hintMention(txt) {
+  atFrom = -1; const d = document.createElement('div'); d.className = 'head'; d.textContent = txt;
+  $('mention').replaceChildren(d); $('mention').classList.add('show');
+}
+let atMode = '@';   // '@' picks who a message goes to; '#' (owner only) switches someone's reactions and comments off/on
+function showMention() {
+  const el = $('chatIn'), v = el.value, caret = el.selectionStart ?? v.length;
+  const owner = cid === room.owner, a1 = v.lastIndexOf('@', caret - 1), a2 = owner ? v.lastIndexOf('#', caret - 1) : -1, a3 = owner ? v.lastIndexOf('£', caret - 1) : -1;
+  const at = Math.max(a1, a2, a3);
+  if (!owner && v.trim() === '£') return hintMention(t('poundOwnerOnly'));
+  if (!owner && v.trim() === '#') return hintMention(t('hashOwnerOnly'));   // say why nothing comes up
+  if (at < 0 || (at > 0 && !/\s/.test(v[at - 1]))) return hideMention();
+  atMode = v[at];
+  if (atMode === '@' && namesHidden()) return hideMention();
+  const q = v.slice(at + 1, caret).trim().toLowerCase();
+  const pool = live().filter((p) => (atMode !== '@' ? p.cid !== room.owner : !picked.has(p.cid)));
+  atList = pool.filter((p) => (p.name || t('guest')).toLowerCase().includes(q));
+  if (!atList.length) return pool.length ? hideMention() : hintMention(t('noMembers'));
+  atFrom = at; atHi = Math.min(atHi, atList.length - 1);
+  const rows = atList.map((p, k) => {
+    const r = document.createElement('div'), i = document.createElement('i'), nm = document.createElement('span');
+    nm.textContent = p.name || t('guest'); r.append(i, nm); r.className = (k === atHi ? 'hi' : '') + (isMuted(p.cid) ? ' muted' : '');
+    if (atMode === '#') { const st = document.createElement('span'); st.className = 'st'; st.textContent = isMuted(p.cid) ? t('tapUnmute') : t('tapMute'); r.append(st); }
+    if (atMode === '£') { const st = document.createElement('span'); st.className = 'st'; st.textContent = hasCtl(p.cid) ? t('takeCtl') : t('giveCtl'); r.append(st); }
+    r.onpointerdown = (e) => { e.preventDefault(); pickMention(p); };   // keep the keyboard open
+    return r;
+  });
+  if (atMode !== '@') { const hd = document.createElement('div'); hd.className = 'head'; hd.textContent = atMode === '#' ? t('muteHead') : t('ctlHead') + (room.lockCtl ? '' : ' — ' + t('ctlOpenHint')); rows.unshift(hd); }
+  $('mention').replaceChildren(...rows);
+  $('mention').classList.add('show');
+}
+$('chatIn').addEventListener('input', showMention);
+$('chatIn').addEventListener('click', showMention);
+$('chatIn').addEventListener('keydown', (e) => {
+  if (e.key === 'Backspace' && !$('chatIn').value && picked.size) { picked.delete([...picked.keys()].pop()); drawChips(); return; }
+  if (atFrom < 0) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); atHi = (atHi + (e.key === 'ArrowDown' ? 1 : atList.length - 1)) % atList.length; showMention(); }
+  else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pickMention(atList[atHi]); }
+  else if (e.key === 'Escape') hideMention();
+});
+document.addEventListener('click', (e) => { if (!e.target.closest('.tray, .chatbar, .mention')) { hideMention(); $('tray').classList.remove('show'); setEditing(false); $('chatbar').classList.remove('show'); } });
+
+// ---------------- self-update ----------------
+// Each published version of this page carries its own build id (the <meta name="build"> up top). Every minute, and
+// whenever the app comes back to the screen, we peek at the live page's id. When it changed, the room updates as one:
+// the master pauses the movie, tells everyone to reload, and once the same people are back it carries on playing by
+// itself from the same second. The movie, the place in it and the parts already received are kept in each browser.
+// (Someone still reading a movie in from their phone is never reloaded; the update waits until they're done.)
+const myBuild = (document.querySelector('meta[name=build]') || {}).content || '';
+let newBuild = null, updating = false, askedAt = 0;
+async function liveBuild() {
+  try {
+    const r = await fetch('/room?check=' + Date.now(), { cache: 'no-store', headers: { Range: 'bytes=0-2047' } });
+    const m = (await r.text()).slice(0, 4096).match(/<meta name="build" content="([^"]+)"/);
+    return m ? m[1] : null;
+  } catch (e) { return null; }
+}
+function reloadNow() {
+  try { if (joined) sessionStorage.setItem('wr_autojoin', '1'); } catch (_) {}
+  const u = new URL(location.href); u.searchParams.set('v', newBuild || Date.now().toString(36));
+  location.replace(u.toString());   // a fresh address, so no cached copy of the old page can come back
+}
+function goUpdate(delay) {
+  if (updating || preparing) return;
+  updating = true; toast(t('updating'));
+  setTimeout(reloadNow, delay);
+}
+function startUpdate() {
+  if (updating || preparing || !newBuild) return;
+  if (!joined) return reloadNow();
+  const m = masterPeer();
+  if (!isMaster && m && m.ready) {
+    // ask the master to update the whole room; if it can't (an older page), update on my own at a quiet moment
+    if (Date.now() - askedAt > 15000) { askedAt = Date.now(); sendTo(m, { t: 'update', build: newBuild }); }
+    if (Date.now() - askedAt > 10000 && room.status !== 'playing') goUpdate(0);
+    return;
+  }
+  if (live().some((p) => p.busy)) return;   // someone is still reading a movie in; try again shortly
+  if (room.status === 'playing' || (room.auto && room.status === 'paused')) {
+    handleAct({ action: 'pause', auto: true });
+    commit((r) => { r.upd = { n: live().length + 1, at: now() }; });
+  }
+  send({ t: 'update', build: newBuild });
+  goUpdate(1200);
+}
+function onUpdateMsg(m) {
+  if (!m.build || m.build === myBuild) return;
+  newBuild = newBuild || m.build;
+  if (isMaster) startUpdate(); else goUpdate(300);
+}
+async function checkUpdate() {
+  if (updating) return;
+  const v = await liveBuild();
+  if (v && myBuild && v !== myBuild) { newBuild = v; startUpdate(); }
+}
+setInterval(() => { if (newBuild && !updating) startUpdate(); }, 5000);
+setInterval(checkUpdate, 60000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+setTimeout(checkUpdate, 4000);
+
+// ---------------- join ----------------
+$('nameIn').value = store.get('wr_name') || '';
+$('title').textContent = $('gateTitle').textContent = titleOf(); document.title = 'STONX · ' + titleOf();
+let wakeLockSentinel = null;
+async function keepAwake() { try { if (!wakeLockSentinel || wakeLockSentinel.released) wakeLockSentinel = await navigator.wakeLock.request('screen'); } catch (_) {} }
+async function join() {
+  const name = $('nameIn').value.trim() || t('guest');
+  store.set('wr_name', name);
+  vids.forEach((v) => { v.muted = true; v.play().catch(() => {}); v.pause(); });  // unlock playback inside the tap
+  joined = true; muted = false; show(0);
+  keepAwake(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+  $('gate').style.display = 'none';
+  document.body.classList.toggle('muted-me', isMuted(cid));
+  if (!room.owner && store.get('wr2_own_' + roomId)) { room.owner = cid; room.ok = [cid]; saveRoom(); }   // I made this room
+  await loadHave();
+  connect();
+}
+$('joinBtn').onclick = join;
+$('nameIn').onkeydown = (e) => e.key === 'Enter' && join();
+try { if (sessionStorage.getItem('wr_autojoin') && store.get('wr_name')) { sessionStorage.removeItem('wr_autojoin'); setTimeout(join, 0); } } catch (_) {}
+if (!roomId) showFatal(t('badLinkT'), t('badLinkP'));
+setInterval(tick, 300);
+setPeerPill();
+window.__wr = { get peerId() { return peer && peer.id; }, get peerOpen() { return !!(peer && peer.open && !peer.destroyed); }, get waiting() { return waiting; }, peers, get name() { return store.get('wr_name'); }, checkUpdate, get room() { return room; }, have, get connected() { return connected; }, get isMaster() { return isMaster; },
+  // handy for checking the room from the console (and for the automated tests)
+  get lateState() { return lateState; }, set lateState(v) { lateState = v; }, get buffering() { return myBuffering; }, position, parts, live, act, handleAct, currentIndex, vids, get active() { return active; }, srvBusy };
+</script>
+</body>
+</html>

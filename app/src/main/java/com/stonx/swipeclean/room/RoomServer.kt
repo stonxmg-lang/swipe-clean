@@ -1,0 +1,242 @@
+package com.stonx.swipeclean.room
+
+import android.content.Context
+import android.util.Log
+import fi.iki.elonen.NanoHTTPD
+import fi.iki.elonen.NanoWSD
+import fi.iki.elonen.NanoWSD.WebSocketFrame.CloseCode
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
+import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/**
+ * The watch room's server (formerly server.js + relay.js on Termux), inside Farz:
+ * serves the room pages, takes the movie upload, hands out its parts, and passes the
+ * room's messages between browsers over one WebSocket each.
+ */
+class RoomServer(private val ctx: Context, port: Int) : NanoWSD("0.0.0.0", port) {
+    val movies = Movies(ctx, File(ctx.filesDir, "room-movies"))
+    private val sessions = ConcurrentHashMap<String, Pair<String, Peer>>() // cid -> (room, socket)
+
+    // ---------- relay (a tiny stand-in for the PeerJS broker) ----------
+    private val lock = Any()
+    private val peers = HashMap<String, Peer>()                      // peer id -> socket
+    private val conns = HashMap<String, Pair<Peer, Peer>>()          // connection id -> (a, b)
+    private val all = ConcurrentHashMap.newKeySet<Peer>()
+    private val heartbeat = Executors.newSingleThreadScheduledExecutor()
+    private val rnd = SecureRandom()
+
+    inner class Peer(handshake: IHTTPSession) : WebSocket(handshake) {
+        @Volatile var alive = true
+        var peerId: String? = null
+        var cid: String? = null
+
+        fun tx(m: JSONObject) { try { if (isOpen) send(m.toString()) } catch (_: IOException) {} }
+
+        override fun onOpen() { all += this }
+        override fun onClose(code: CloseCode?, reason: String?, initiatedByRemote: Boolean) { all -= this; synchronized(lock) { dropAll(this) } }
+        override fun onPong(pong: WebSocketFrame?) { alive = true }
+        override fun onException(exception: IOException?) {}
+
+        override fun onMessage(frame: WebSocketFrame) {
+            val raw = frame.textPayload ?: return
+            if (raw.length > MAX_MSG) return
+            val m = runCatching { JSONObject(raw) }.getOrNull() ?: return
+            synchronized(lock) { handle(this, m) }
+        }
+    }
+
+    private fun newId(): String = "p" + ByteArray(8).also { rnd.nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+    private fun dropConn(c: String, from: Peer, notify: Boolean) {
+        val x = conns.remove(c) ?: return
+        val other = if (x.first === from) x.second else x.first
+        if (notify) other.tx(JSONObject().put("t", "close").put("c", c))
+    }
+
+    private fun dropAll(ws: Peer) {
+        conns.filterValues { it.first === ws || it.second === ws }.keys.toList().forEach { dropConn(it, ws, true) }
+        ws.peerId?.let { if (peers[it] === ws) peers.remove(it) }
+        ws.peerId = null
+    }
+
+    private fun handle(ws: Peer, m: JSONObject) {
+        when (m.optString("t")) {
+            "reg" -> {
+                if (ws.peerId != null) return
+                var id = m.optString("id").takeIf { Regex("""^[\w.-]{1,80}$""").matches(it) }
+                ws.cid = m.optString("cid").takeIf { m.has("cid") && it.isNotEmpty() }
+                if (id != null && peers.containsKey(id)) {
+                    val old = peers.getValue(id)
+                    // the same browser coming back (its old socket may be a ghost after a network change) takes its
+                    // name straight back; anyone else waits until the old socket stops answering pings
+                    if (old.isOpen && old.alive && !(ws.cid != null && old.cid == ws.cid)) {
+                        ws.tx(JSONObject().put("t", "err").put("type", "unavailable-id").put("message", "ID \"$id\" is taken"))
+                        return
+                    }
+                    runCatching { old.close(CloseCode.GoingAway, "", false) }
+                    dropAll(old)
+                }
+                if (id == null) { do id = newId() while (peers.containsKey(id)) }
+                ws.peerId = id
+                peers[id!!] = ws
+                ws.cid?.let { sessions[it] = m.optString("room") to ws }
+                ws.tx(JSONObject().put("t", "open").put("id", id))
+            }
+            "conn" -> {
+                if (ws.peerId == null) return
+                val to = peers[m.optString("to")]
+                val c = m.optString("c")
+                if (c.isEmpty() || conns.containsKey(c)) return
+                if (to == null || to === ws) {
+                    ws.tx(JSONObject().put("t", "cerr").put("c", c).put("type", "peer-unavailable").put("message", "Could not connect to peer " + m.optString("to")))
+                    return
+                }
+                conns[c] = ws to to
+                to.tx(JSONObject().put("t", "conn").put("c", c).put("from", ws.peerId).put("label", m.optString("label")))
+                ws.tx(JSONObject().put("t", "copen").put("c", c))
+            }
+            "msg" -> {
+                if (ws.peerId == null) return
+                val c = m.optString("c")
+                val x = conns[c] ?: return
+                val other = when { x.first === ws -> x.second; x.second === ws -> x.first; else -> return }
+                other.tx(JSONObject().put("t", "msg").put("c", c).put("d", m.opt("d")))
+            }
+            "close" -> if (ws.peerId != null) dropConn(m.optString("c"), ws, true)
+        }
+    }
+
+    override fun openWebSocket(handshake: IHTTPSession): WebSocket = Peer(handshake)
+
+    override fun start(timeout: Int, daemon: Boolean) {
+        movies.wipeAll() // leftovers of an earlier run are never reused
+        super.start(timeout, daemon)
+        // phones that vanish without saying goodbye: ping everyone, drop whoever never answers
+        heartbeat.scheduleWithFixedDelay({
+            for (ws in all.toList()) {
+                if (!ws.alive) { runCatching { ws.close(CloseCode.GoingAway, "", false) }; continue }
+                ws.alive = false
+                runCatching { ws.ping(ByteArray(0)) }
+            }
+        }, 15, 15, TimeUnit.SECONDS)
+    }
+
+    override fun stop() {
+        heartbeat.shutdownNow()
+        runCatching { super.stop() }
+        movies.wipeAll()
+    }
+
+    // ---------- HTTP ----------
+    override fun serveHttp(session: IHTTPSession): Response = try {
+        if (session.uri.startsWith("/api/")) api(session) else serveStatic(session)
+    } catch (e: HttpError) {
+        json(e.code, JSONObject().put("error", e.message).apply { e.received?.let { put("received", it) } })
+    } catch (e: Exception) {
+        Log.w("FarzRoom", "request failed ${session.uri}", e)
+        json(500, JSONObject().put("error", "server error"))
+    }
+
+    private fun status(code: Int): Response.IStatus =
+        Response.Status.lookup(code) ?: object : Response.IStatus {
+            override fun getDescription() = "$code Error"
+            override fun getRequestStatus() = code
+        }
+
+    private fun json(code: Int, obj: JSONObject): Response =
+        newFixedLengthResponse(status(code), "application/json", obj.toString()).apply { addHeader("Cache-Control", "no-store") }
+
+    private fun serveStatic(s: IHTTPSession): Response {
+        var p = s.uri
+        if (p == "/" || p.isEmpty()) p = "/index.html"
+        else if (Regex("""^/r/[\w-]+/?$""").matches(p) || p == "/room") p = "/room.html"
+        if (".." in p) return json(403, JSONObject().put("error", "forbidden"))
+        val bytes = asset(p) ?: asset("$p.html")?.also { p = "$p.html" } ?: return json(404, JSONObject().put("error", "not found"))
+        val ext = p.substringAfterLast('.', "").lowercase()
+        return newFixedLengthResponse(Response.Status.OK, MIME[ext] ?: "application/octet-stream", ByteArrayInputStream(bytes), bytes.size.toLong()).apply {
+            addHeader("Cache-Control", if (p.startsWith("/vendor/")) "public, max-age=31536000, immutable" else "no-cache")
+            addHeader("X-Content-Type-Options", "nosniff")
+        }
+    }
+
+    private fun asset(path: String): ByteArray? =
+        runCatching { ctx.assets.open("room" + path).use { it.readBytes() } }.getOrNull()
+
+    private fun api(s: IHTTPSession): Response {
+        val parts = s.uri.split('/').filter { it.isNotEmpty() } // ["api", ...]
+        val cid = s.headers["x-cid"].orEmpty()
+        val q = { k: String -> s.parameters[k]?.firstOrNull() }
+        val method = s.method
+        val len = s.headers["content-length"]?.toLongOrNull() ?: 0L
+
+        if (s.uri == "/api/health") return json(200, JSONObject().put("ok", true))
+
+        // POST /api/upload/start?room=&name=&size=  -> { mid, chunk }
+        if (method == Method.POST && parts.getOrNull(1) == "upload" && parts.getOrNull(2) == "start") {
+            Movies.drain(s.inputStream, len)
+            val room = q("room").orEmpty()
+            val sess = sessions[cid]
+            if (room.isEmpty() || sess == null || sess.first != room || !sess.second.isOpen) {
+                return json(403, JSONObject().put("error", "join the room first"))
+            }
+            val m = movies.start(room, cid, q("name"), q("size")?.toLongOrNull() ?: 0L)
+            return json(200, JSONObject().put("mid", m.mid).put("chunk", CHUNK))
+        }
+        // PUT /api/upload/<mid>?offset=N (body = the bytes)    POST /api/upload/<mid>/done
+        if (parts.getOrNull(1) == "upload" && parts.size > 2) {
+            val m = movies.get(parts[2])
+            if (m == null || m.cid != cid) { Movies.drain(s.inputStream, len); return json(404, JSONObject().put("error", "unknown upload")) }
+            if (method == Method.PUT) {
+                val received = movies.writeChunk(m, q("offset")?.toLongOrNull() ?: 0L, len, s.inputStream)
+                return json(200, JSONObject().put("received", received))
+            }
+            Movies.drain(s.inputStream, len)
+            if (method == Method.POST && parts.getOrNull(3) == "done") { movies.finish(m); return json(200, JSONObject().put("ok", true)) }
+            if (method == Method.GET) return json(200, JSONObject().put("received", m.received))
+        }
+        // GET /api/movie/<mid>/status   GET /api/movie/<mid>/part/<i>   DELETE /api/movie/<mid>
+        if (parts.getOrNull(1) == "movie" && parts.size > 2) {
+            Movies.drain(s.inputStream, len)
+            val m = movies.get(parts[2])
+            if (method == Method.DELETE) {
+                val sess = sessions[cid]
+                if (m != null && sess != null && sess.first == m.room) movies.wipe(m.mid)
+                return json(200, JSONObject().put("ok", true))
+            }
+            if (m == null) return json(404, JSONObject().put("error", "unknown movie"))
+            if (parts.getOrNull(3) == "status") return json(200, movies.status(m))
+            if (parts.getOrNull(3) == "part") {
+                val buf = runCatching { movies.part(m.mid, parts.getOrNull(4)?.toIntOrNull() ?: -1) }
+                    .onFailure { Log.w("FarzRoom", "part failed", it) }.getOrNull()
+                    ?: return json(404, JSONObject().put("error", "no such part"))
+                return newFixedLengthResponse(Response.Status.OK, "video/mp4", ByteArrayInputStream(buf), buf.size.toLong()).apply {
+                    addHeader("Cache-Control", "private, max-age=3600")
+                    addHeader("Accept-Ranges", "none")
+                }
+            }
+        }
+        Movies.drain(s.inputStream, len)
+        return json(404, JSONObject().put("error", "not found"))
+    }
+
+    // Text and JSON go out gzipped (NanoHTTPD does it); never the movie parts.
+    override fun useGzipWhenAccepted(r: Response): Boolean = r.mimeType?.let {
+        it.startsWith("text/") || it.contains("json") || it.contains("javascript")
+    } ?: false
+
+    companion object {
+        private const val MAX_MSG = 512 * 1024
+        private const val CHUNK = 24 * 1024 * 1024 // tunnels refuse requests over 100MB
+        private val MIME = mapOf(
+            "html" to "text/html; charset=utf-8", "js" to "text/javascript; charset=utf-8", "mjs" to "text/javascript; charset=utf-8",
+            "json" to "application/json", "css" to "text/css", "png" to "image/png", "jpg" to "image/jpeg", "webp" to "image/webp",
+            "svg" to "image/svg+xml", "ico" to "image/x-icon", "txt" to "text/plain; charset=utf-8", "webmanifest" to "application/manifest+json",
+        )
+    }
+}

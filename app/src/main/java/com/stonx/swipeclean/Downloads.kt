@@ -97,7 +97,7 @@ object Downloads {
         }
     }
 
-    private fun waitForEngine(timeoutMs: Long): Boolean {
+    fun waitForEngine(timeoutMs: Long): Boolean {
         val end = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < end) {
             when (engine) {
