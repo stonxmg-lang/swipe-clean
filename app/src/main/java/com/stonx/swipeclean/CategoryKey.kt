@@ -14,6 +14,8 @@ sealed class CategoryKey(val title: String) {
     }
 
     companion object {
-        val builtIn = listOf(All, Favorites, Videos, Screenshots, Camera, Downloads)
+        // A getter, not a stored list: a stored one is built while CategoryKey itself is still
+        // initializing (triggered by the first object used), so that object would be null in it.
+        val builtIn: List<CategoryKey> get() = listOf(All, Favorites, Videos, Screenshots, Camera, Downloads)
     }
 }
