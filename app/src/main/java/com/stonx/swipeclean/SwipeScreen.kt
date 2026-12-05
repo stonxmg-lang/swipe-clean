@@ -7,6 +7,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -285,57 +286,57 @@ fun MediaCard(item: MediaItem, isTop: Boolean, modifier: Modifier) {
 
 @Composable
 private fun VideoContent(item: MediaItem, isTop: Boolean) {
-    var playing by remember(item.path) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        if (playing && isTop) {
-            VideoPlayer(item.path)
-        } else {
-            AsyncImage(
-                model = File(item.path),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (isTop) {
-                Icon(
-                    Icons.Filled.PlayArrow, "تشغيل",
-                    tint = Color.White,
-                    modifier = Modifier
-                        .size(80.dp)
-                        .background(Color(0x88000000), CircleShape)
-                        .padding(12.dp),
-                )
-            }
-        }
         if (isTop) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .pointerInput(item.path) { detectTapGestures { playing = !playing } }
-            )
+            TopVideo(item.path)
+        } else {
+            Thumbnail(item.path)
         }
     }
 }
 
-/** Plays a video inside the card. TextureView draws in the normal view layer, so it shows above the card background. */
 @Composable
-private fun VideoPlayer(path: String) {
+private fun Thumbnail(path: String) {
+    AsyncImage(
+        model = File(path),
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxSize(),
+    )
+}
+
+/**
+ * The player is prepared as soon as the video reaches the top of the stack, so a tap only
+ * has to call play(). TextureView draws in the normal view layer, above the card background.
+ */
+@Composable
+private fun TopVideo(path: String) {
     val ctx = LocalContext.current
     val player = remember(path) {
-        ExoPlayer.Builder(ctx).build().apply {
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(1_000, 5_000, 150, 300)
+            .build()
+        ExoPlayer.Builder(ctx).setLoadControl(loadControl).build().apply {
             setMediaItem(androidx.media3.common.MediaItem.fromUri(Uri.fromFile(File(path))))
             repeatMode = Player.REPEAT_MODE_ONE
-            playWhenReady = true
+            playWhenReady = false
             prepare()
         }
     }
+    var playing by remember(path) { mutableStateOf(false) }
+    var firstFrame by remember(path) { mutableStateOf(false) }
     var ratio by remember(path) { mutableFloatStateOf(0f) }
+
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
                     ratio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
                 }
+            }
+
+            override fun onRenderedFirstFrame() {
+                firstFrame = true
             }
         }
         player.addListener(listener)
@@ -344,8 +345,30 @@ private fun VideoPlayer(path: String) {
             player.release()
         }
     }
+
     AndroidView(
         factory = { c -> TextureView(c).also { player.setVideoTextureView(it) } },
         modifier = if (ratio > 0f) Modifier.aspectRatio(ratio) else Modifier.fillMaxSize(),
+    )
+    if (!firstFrame) Thumbnail(path)
+    if (!playing) {
+        Icon(
+            Icons.Filled.PlayArrow, "تشغيل",
+            tint = Color.White,
+            modifier = Modifier
+                .size(80.dp)
+                .background(Color(0x88000000), CircleShape)
+                .padding(12.dp),
+        )
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(path) {
+                detectTapGestures {
+                    playing = !playing
+                    player.playWhenReady = playing
+                }
+            }
     )
 }
