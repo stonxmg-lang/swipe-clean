@@ -14,8 +14,10 @@
 ## التفاصيل التقنية
 - Kotlin + Jetpack Compose، minSdk 30، targetSdk 35
 - السلة مجلد مخفي: `/storage/emulated/0/.FarzTrash/` (فيه `.nomedia`)
-- فهرس السلة: `filesDir/trash.json`، والمحتفظ فيه: `filesDir/kept.txt`
+- فهرس السلة: `.FarzTrash/index.json`، والمحتفظ فيه: `.FarzTrash/kept.txt`
 - البناء على GitHub Actions ← ملف `farz-apk`
 
 ## التالي
-- [ ] تجربة على OPPO Reno13 F
+- [x] تجربة على OPPO Reno13 F (التقليب شغال)
+- [x] مفتاح توقيع ثابت `app/farz.keystore` عشان التحديثات تنزل فوق بعض
+- [x] بيانات السلة والمحتفظ فيه داخل `.FarzTrash/` عشان ما تضيع لو انحذف التطبيق

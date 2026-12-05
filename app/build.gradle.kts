@@ -12,12 +12,25 @@ android {
         applicationId = "com.stonx.swipeclean"
         minSdk = 30
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
     }
 
+    // One fixed key, so every build from GitHub can update the installed app.
+    signingConfigs {
+        create("farz") {
+            storeFile = file("farz.keystore")
+            storePassword = "farz1234"
+            keyAlias = "farz"
+            keyPassword = "farz1234"
+        }
+    }
     buildTypes {
-        release { isMinifyEnabled = false }
+        debug { signingConfig = signingConfigs.getByName("farz") }
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("farz")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

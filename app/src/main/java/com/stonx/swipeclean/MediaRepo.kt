@@ -28,8 +28,20 @@ data class TrashEntry(
 class MediaRepo(private val ctx: Context) {
 
     private val trashDir = File(Environment.getExternalStorageDirectory(), ".FarzTrash")
-    private val trashIndex = File(ctx.filesDir, "trash.json")
-    private val keptFile = File(ctx.filesDir, "kept.txt")
+    // Kept next to the trash on shared storage, so they survive reinstalling the app.
+    private val trashIndex = File(trashDir, "index.json")
+    private val keptFile = File(trashDir, "kept.txt")
+
+    init {
+        trashDir.mkdirs()
+        File(trashDir, ".nomedia").let { if (!it.exists()) it.createNewFile() }
+        // Move data from the old private location (version 1.0 to 1.2).
+        listOf("trash.json" to trashIndex, "kept.txt" to keptFile).forEach { (old, new) ->
+            val f = File(ctx.filesDir, old)
+            if (f.exists() && !new.exists()) f.copyTo(new)
+            f.delete()
+        }
+    }
 
     // ---------- gallery ----------
 
@@ -116,8 +128,6 @@ class MediaRepo(private val ctx: Context) {
     fun moveToTrash(item: MediaItem): TrashEntry? {
         val src = File(item.path)
         if (!src.exists()) return null
-        trashDir.mkdirs()
-        File(trashDir, ".nomedia").let { if (!it.exists()) it.createNewFile() }
         val dest = File(trashDir, "${System.currentTimeMillis()}_${src.name}")
         val size = src.length()
         val moved = src.renameTo(dest) || runCatching {
