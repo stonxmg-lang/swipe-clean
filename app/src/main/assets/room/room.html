@@ -182,7 +182,8 @@
         border-radius:12px; padding:6px 10px; font-size:12.5px; max-width:420px; }
   .rq.show { display:flex; } .rq .tx { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#cfd3da; }
   .rq .tx b { color:#5ff09a; margin-inline-end:5px; } .rq .x { flex:none; cursor:pointer; color:var(--mut); font:800 14px/1 system-ui,sans-serif; padding:4px; }
-  .chatlog div { pointer-events:auto; cursor:pointer; } .chatlog .typing { pointer-events:none; }
+  .chatlog div { pointer-events:auto; cursor:pointer; touch-action:pan-y; } .chatlog .typing { pointer-events:none; }
+  .chatlog div.gone { transition:transform .22s ease-in, opacity .22s ease-in; }
   /* WhatsApp-style reactions on a message: hold a message to pick, the result sits under it */
   .chatlog, .chatlog * { -webkit-user-select:none !important; user-select:none !important; -webkit-touch-callout:none !important; }
   .chatlog .rx { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
@@ -1020,6 +1021,11 @@ function onCtl(m, p, c) {
   if (m.t === 'have') { p.busy = !!m.busy; p.late = !!m.late; p.mid = m.mid; p.have = decodeSet(m.have); p.pend = new Set(Array.isArray(m.pend) ? m.pend : []); pumpWants(); return; }
   if (m.t === 'nope') { p.have.delete(m.i); const f = inflight.get(m.i); if (f && f.from === p.id) inflight.delete(m.i); pumpWants(); return; }
   if (m.t === 'prep') { peerPrep = m.done ? null : { ...m, who: p.name }; return; }
+  if (m.t === 'unsend') {   // the author took their message back: it goes as if it was never sent
+    const id = cleanId(m.id), info = id && msgInfo.get(id), el = id && document.querySelector(`.chatlog div[data-mid="${id}"]`);
+    if (info && info.author === p.cid) { if (el) flyOut(el, document.dir === 'rtl' ? -1 : 1); forgetMsg(id); }
+    return;
+  }
   if ((m.t === 'react' || m.t === 'chat' || m.t === 'typing') && isMuted(p.cid)) { typers.delete(p.id); drawTyping(); return; }
   if (m.t === 'react') { if (isEmoji(m.e) && (!room.emo || p.cid === room.owner || room.emo.includes(m.e))) { flyEmoji(m.e); noteReact(m.e, p.cid, p.name); } return; }
   if (m.t === 'chat') { typers.delete(p.id); drawTyping(); if (typeof m.text === 'string' && m.text.trim()) addChat(m.text.slice(0, 120), false, shown(p.cid, p.name), !!m.to, { c: p.cid, n: p.name, re: cleanRe(m.re), id: cleanId(m.id) }); return; }
@@ -1554,7 +1560,7 @@ function addChat(text, mine, who, priv, meta) {
   n.className = 'who'; n.textContent = (mine ? t('you') : who || t('guest')) + ':';
   d.append(n);
   if (meta) d.onclick = (e) => { e.stopPropagation(); if (d._held) { d._held = false; return; } startReply({ c: meta.c, n: meta.n, x: text }); };   // tap a message to answer it
-  if (meta && meta.id) { d.dataset.mid = meta.id; msgInfo.set(meta.id, { priv: !!priv, author: meta.c, to: meta.to || null }); holdToReact(d, meta.id); }
+  if (meta && meta.id) { d.dataset.mid = meta.id; msgInfo.set(meta.id, { priv: !!priv, author: meta.c, to: meta.to || null }); holdToReact(d, meta.id); swipeAway(d, meta.id, mine); }
   if (priv) { const a = document.createElement('span'); a.className = 'at'; a.textContent = '@'; d.append(a); }   // a private message, just for the people mentioned
   d.append(document.createTextNode(text));
   const log = $('chatlog'); log.insertBefore(d, $('typing'));
@@ -1574,6 +1580,32 @@ const msgReacts = new Map();   // message id -> Map(cid -> { e, n })
 const msgInfo = new Map();     // message id -> { priv, author, to }
 const newMsgId = () => cid.slice(0, 6) + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const cleanId = (x) => (typeof x === 'string' && /^[a-z0-9]{6,40}$/i.test(x) ? x : null);
+// ---- swipe a message sideways to take it away: mine disappear for everyone (as if never sent), others' only for me
+function flyOut(d, dir) {
+  d.classList.add('gone'); d.style.transform = `translateX(${dir * 120}%)`; d.style.opacity = '0';
+  clearTimeout(d._fade); clearTimeout(d._gone); setTimeout(() => d.remove(), 230);
+}
+function forgetMsg(id) { msgReacts.delete(id); msgInfo.delete(id); }
+function swipeAway(d, id, mine) {
+  let x0 = 0, y0 = 0, dx = 0, on = false, sliding = false;
+  d.addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; dx = 0; on = true; sliding = false; });
+  d.addEventListener('pointermove', (e) => {
+    if (!on) return;
+    dx = e.clientX - x0;
+    if (!sliding && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(e.clientY - y0)) { sliding = true; try { d.setPointerCapture(e.pointerId); } catch (er) {} }
+    if (sliding) { d.style.transition = 'none'; d.style.transform = `translateX(${dx}px)`; d.style.opacity = String(Math.max(0.15, 1 - Math.abs(dx) / 220)); }
+  });
+  const end = () => {
+    if (!on) return; on = false;
+    if (!sliding) return;
+    d._held = true;   // not a tap: don't open "reply"
+    if (Math.abs(dx) > 70) {
+      flyOut(d, Math.sign(dx)); forgetMsg(id);
+      if (mine) send({ t: 'unsend', id });
+    } else { d.style.transition = 'transform .18s, opacity .18s'; d.style.transform = ''; d.style.opacity = ''; setTimeout(() => { d.style.transition = ''; }, 200); }
+  };
+  d.addEventListener('pointerup', end); d.addEventListener('pointercancel', end);
+}
 function holdToReact(d, id) {
   let tm = null, x0 = 0, y0 = 0;
   const stop = () => { clearTimeout(tm); tm = null; };
