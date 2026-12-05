@@ -3,4 +3,6 @@
     <!-- Any file on shared storage, for the share button. -->
     <external-path name="storage" path="." />
     <root-path name="root" path="." />
+    <!-- Downloaded updates. -->
+    <cache-path name="updates" path="updates/" />
 </paths>

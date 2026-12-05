@@ -69,6 +69,7 @@ private fun Root() {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         granted = Environment.isExternalStorageManager()
     }
+    UpdateCheck()
 
     if (!granted) {
         PermissionScreen {

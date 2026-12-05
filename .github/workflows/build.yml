@@ -2,6 +2,8 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,3 +21,14 @@ jobs:
         with:
           name: farz-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      # Every build on master becomes the latest release; the app checks it on launch.
+      - name: Publish release
+        if: github.ref == 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ github.event.head_commit.message }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk farz.apk
+          gh release create "v${{ github.run_number }}" farz.apk \
+            --title "فرز 2.${{ github.run_number }}" \
+            --notes "$NOTES" --latest

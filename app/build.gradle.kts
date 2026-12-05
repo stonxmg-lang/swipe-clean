@@ -12,8 +12,8 @@ android {
         applicationId = "com.stonx.swipeclean"
         minSdk = 30
         targetSdk = 35
-        versionCode = 6
-        versionName = "2.1"
+        versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
+        versionName = "2." + (System.getenv("GITHUB_RUN_NUMBER") ?: "dev")
     }
 
     // One fixed key, so every build from GitHub can update the installed app.
@@ -37,7 +37,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 }
 
 dependencies {
