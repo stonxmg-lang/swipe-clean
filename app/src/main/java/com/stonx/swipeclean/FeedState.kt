@@ -44,6 +44,10 @@ class FeedState(private val repo: MediaRepo) {
     /** Private notes per file path. */
     val notes = mutableStateMapOf<String, List<Note>>()
 
+    fun like(path: String) {
+        liked[path] = true
+    }
+
     fun toggleLike(path: String) {
         if (liked.remove(path) == null) liked[path] = true
     }

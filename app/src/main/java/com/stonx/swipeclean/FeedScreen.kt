@@ -3,6 +3,17 @@ package com.stonx.swipeclean
 import android.net.Uri
 import android.view.TextureView
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.CompositionLocalProvider
@@ -27,7 +38,6 @@ import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Share
@@ -120,7 +130,7 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
                 state.items.getOrNull(page)?.let { item ->
-                    FeedPage(item, active = page == pager.settledPage)
+                    FeedPage(item, active = page == pager.settledPage, onLike = { state.like(item.path) })
                 }
             }
         }
@@ -164,7 +174,7 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
                     .safeDrawingPadding()
                     .absolutePadding(right = 10.dp, bottom = 96.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 val item = state.currentItem
                 val liked = item != null && state.liked[item.path] == true
@@ -175,7 +185,7 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
                 ) { item?.let { state.toggleLike(it.path) } }
 
                 SideButton(
-                    Icons.Filled.Email, "ملاحظات",
+                    CommentIcon, "ملاحظات",
                     badge = item?.let { state.notes[it.path]?.size } ?: 0,
                     enabled = item != null,
                 ) { showNotes = true }
@@ -190,7 +200,7 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
                     enabled = state.restorable > 0,
                 ) { scope.launch { state.restoreLast() } }
 
-                Spacer(Modifier.height(40.dp)) // empty slot, so delete is hard to hit by mistake
+                Spacer(Modifier.height(32.dp)) // empty slot, so delete is hard to hit by mistake
 
                 SideButton(
                     Icons.Filled.Delete, "حذف",
@@ -205,32 +215,85 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
 @Composable
 private fun SideButton(
     icon: ImageVector,
-    label: String,
+    description: String,
     tint: Color = Color.White,
     badge: Int = 0,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val alpha = if (enabled) 1f else 0.4f
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        BadgedBox(badge = { if (badge > 0) Badge { Text("$badge") } }) {
-            IconButton(
-                onClick = onClick,
-                enabled = enabled,
-                modifier = Modifier.size(52.dp).background(Color(0x55000000), CircleShape),
-            ) {
-                Icon(icon, label, tint = tint.copy(alpha = alpha), modifier = Modifier.size(30.dp))
-            }
+    BadgedBox(badge = { if (badge > 0) Badge { Text("$badge") } }) {
+        IconButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.size(44.dp).background(Color(0x44000000), CircleShape),
+        ) {
+            Icon(
+                icon, description,
+                tint = tint.copy(alpha = if (enabled) 1f else 0.4f),
+                modifier = Modifier.size(26.dp),
+            )
         }
-        Text(label, color = Color.White.copy(alpha = alpha), fontSize = 12.sp, style = shadowText)
     }
 }
 
+/** Speech bubble with three dots, like a comments icon. */
+private val CommentIcon: ImageVector = ImageVector.Builder("comment", 24.dp, 24.dp, 24f, 24f)
+    .addPath(
+        addPathNodes(
+            "M20,2H4c-1.1,0 -1.99,0.9 -1.99,2L2,22l4,-4h14c1.1,0 2,-0.9 2,-2V4c0,-1.1 -0.9,-2 -2,-2z" +
+                "M9,11H7V9h2v2zM13,11h-2V9h2v2zM17,11h-2V9h2v2z"
+        ),
+        fill = SolidColor(Color.White),
+    )
+    .build()
+
+/**
+ * One page of the feed. Gestures, like TikTok:
+ * tap = pause/play (videos), double tap = like (with a heart where you tapped),
+ * hold on the left or right edge = 2× speed while held (videos).
+ */
 @Composable
-private fun FeedPage(item: MediaItem, active: Boolean) {
+private fun FeedPage(item: MediaItem, active: Boolean, onLike: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var paused by remember(item.path) { mutableStateOf(false) }
+    var fast by remember(item.path) { mutableStateOf(false) }
+    var heartAt by remember(item.path) { mutableStateOf<Offset?>(null) }
+    var heartKey by remember(item.path) { mutableIntStateOf(0) }
+    val playing = item.isVideo && active
+
+    val gestures: @Composable () -> Unit = {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(item.path, playing) {
+                    detectTapGestures(
+                        onTap = { if (playing) paused = !paused },
+                        onDoubleTap = { o ->
+                            onLike()
+                            heartAt = o
+                            heartKey++
+                        },
+                        onLongPress = { /* handled in onPress; stops a hold from counting as a tap */ },
+                        onPress = { o ->
+                            val edge = o.x < size.width * 0.3f || o.x > size.width * 0.7f
+                            if (playing && edge) {
+                                val hold = scope.launch {
+                                    delay(350)
+                                    fast = true
+                                }
+                                tryAwaitRelease()
+                                hold.cancel()
+                                fast = false
+                            }
+                        },
+                    )
+                }
+        )
+    }
+
     Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-        if (item.isVideo && active) {
-            FeedVideo(item.path)
+        if (playing) {
+            FeedVideo(item.path, paused, fast, gestures)
         } else {
             AsyncImage(
                 model = File(item.path),
@@ -238,7 +301,33 @@ private fun FeedPage(item: MediaItem, active: Boolean) {
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
+            gestures()
         }
+
+        if (playing && paused) {
+            Icon(
+                Icons.Filled.PlayArrow, "تشغيل",
+                tint = Color.White,
+                modifier = Modifier
+                    .size(80.dp)
+                    .background(Color(0x66000000), CircleShape)
+                    .padding(12.dp),
+            )
+        }
+        if (fast) {
+            Text(
+                "2× ⏩",
+                color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .safeDrawingPadding()
+                    .padding(top = 56.dp)
+                    .background(Color(0x66000000), CircleShape)
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+            )
+        }
+        heartAt?.let { HeartBurst(it, heartKey) }
+
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -260,9 +349,34 @@ private fun FeedPage(item: MediaItem, active: Boolean) {
     }
 }
 
-/** Plays as soon as its page is on screen; a tap pauses and resumes. */
+/** A heart that pops and fades where the user double-tapped. */
 @Composable
-private fun FeedVideo(path: String) {
+private fun BoxScope.HeartBurst(at: Offset, key: Int) {
+    val anim = remember(key) { Animatable(0f) }
+    LaunchedEffect(key) { anim.animateTo(1f, tween(700)) }
+    val p = anim.value
+    if (p >= 1f) return
+    val sizePx = with(LocalDensity.current) { 96.dp.toPx() }
+    Icon(
+        Icons.Filled.Favorite, null,
+        tint = Color(0xFFFF4D6D),
+        modifier = Modifier
+            .align(AbsoluteAlignment.TopLeft)
+            .offset { IntOffset((at.x - sizePx / 2).toInt(), (at.y - sizePx / 2).toInt()) }
+            .size(96.dp)
+            .graphicsLayer {
+                val grow = if (p < 0.3f) 0.6f + p / 0.3f * 0.6f else 1.2f - (p - 0.3f) * 0.3f
+                scaleX = grow
+                scaleY = grow
+                alpha = if (p < 0.6f) 1f else 1f - (p - 0.6f) / 0.4f
+                translationY = -p * 60f
+            },
+    )
+}
+
+/** The video of the current page: plays on its own; [overlay] sits between the video and the seek bar. */
+@Composable
+private fun FeedVideo(path: String, paused: Boolean, fast: Boolean, overlay: @Composable () -> Unit) {
     val ctx = LocalContext.current
     val player = remember(path) {
         val loadControl = DefaultLoadControl.Builder()
@@ -275,9 +389,11 @@ private fun FeedVideo(path: String) {
             prepare()
         }
     }
-    var paused by remember(path) { mutableStateOf(false) }
     var firstFrame by remember(path) { mutableStateOf(false) }
     var ratio by remember(path) { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(player, paused) { player.playWhenReady = !paused }
+    LaunchedEffect(player, fast) { player.setPlaybackSpeed(if (fast) 2f else 1f) }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -311,26 +427,7 @@ private fun FeedVideo(path: String) {
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        if (paused) {
-            Icon(
-                Icons.Filled.PlayArrow, "تشغيل",
-                tint = Color.White,
-                modifier = Modifier
-                    .size(80.dp)
-                    .background(Color(0x66000000), CircleShape)
-                    .padding(12.dp),
-            )
-        }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .pointerInput(path) {
-                    detectTapGestures {
-                        paused = !paused
-                        player.playWhenReady = !paused
-                    }
-                }
-        )
+        overlay()
         SeekBar(
             player,
             Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 2.dp),
