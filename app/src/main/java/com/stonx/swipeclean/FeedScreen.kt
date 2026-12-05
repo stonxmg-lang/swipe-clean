@@ -4,6 +4,12 @@ import android.net.Uri
 import android.view.TextureView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.media3.exoplayer.SeekParameters
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -239,7 +245,7 @@ private fun FeedPage(item: MediaItem, active: Boolean) {
                 .fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000))))
                 .safeDrawingPadding()
-                .padding(horizontal = 16.dp, vertical = 16.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 40.dp)
         ) {
             val file = File(item.path)
             Text(
@@ -325,5 +331,93 @@ private fun FeedVideo(path: String) {
                     }
                 }
         )
+        SeekBar(
+            player,
+            Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 2.dp),
+        )
+    }
+}
+
+private fun formatTime(ms: Long): String {
+    val s = ms / 1000
+    return "%d:%02d".format(s / 60, s % 60)
+}
+
+/** Thin TikTok-style progress bar: tap to jump, drag to scrub. Grows while dragging. */
+@Composable
+private fun SeekBar(player: ExoPlayer, modifier: Modifier) {
+    var pos by remember(player) { mutableLongStateOf(0L) }
+    var dur by remember(player) { mutableLongStateOf(0L) }
+    var dragging by remember(player) { mutableStateOf(false) }
+    var dragFrac by remember(player) { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(player) {
+        while (true) {
+            if (!dragging) {
+                pos = player.currentPosition
+                dur = player.duration.coerceAtLeast(0L)
+            }
+            delay(100)
+        }
+    }
+
+    fun seekTo(frac: Float) {
+        if (dur > 0) player.seekTo((frac * dur).toLong())
+    }
+
+    val frac = when {
+        dragging -> dragFrac
+        dur > 0 -> (pos.toFloat() / dur).coerceIn(0f, 1f)
+        else -> 0f
+    }
+    val barHeight = if (dragging) 6.dp else 3.dp
+
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (dragging && dur > 0) {
+            Text(
+                "${formatTime((dragFrac * dur).toLong())} / ${formatTime(dur)}",
+                color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, style = shadowText,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+        }
+        // The timeline always runs left to right, even in the Arabic layout.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .pointerInput(player) {
+                        detectTapGestures { o -> seekTo((o.x / size.width).coerceIn(0f, 1f)) }
+                    }
+                    .pointerInput(player) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { o ->
+                                dragging = true
+                                dragFrac = (o.x / size.width).coerceIn(0f, 1f)
+                                player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+                            },
+                            onDragEnd = {
+                                player.setSeekParameters(SeekParameters.EXACT)
+                                seekTo(dragFrac)
+                                pos = (dragFrac * dur).toLong()
+                                dragging = false
+                            },
+                            onDragCancel = {
+                                player.setSeekParameters(SeekParameters.EXACT)
+                                dragging = false
+                            },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                dragFrac = (change.position.x / size.width).coerceIn(0f, 1f)
+                                seekTo(dragFrac) // live preview while scrubbing
+                            },
+                        )
+                    },
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Box(Modifier.fillMaxWidth().height(barHeight).background(Color(0x55FFFFFF)))
+                Box(Modifier.fillMaxWidth(frac).height(barHeight).background(Color.White))
+            }
+        }
     }
 }
