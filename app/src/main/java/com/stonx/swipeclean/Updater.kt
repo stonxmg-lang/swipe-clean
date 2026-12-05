@@ -183,7 +183,7 @@ class InstallResultReceiver : BroadcastReceiver() {
 class UpdatedReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        UpdateNotice.show(ctx, "تم تحديث فرز ✅", "أنت الآن على ${BuildConfig.VERSION_NAME}. اضغط للفتح")
+        UpdateNotice.show(ctx, "تم تحديث فرز", "أنت الآن على ${BuildConfig.VERSION_NAME}. اضغط للفتح")
     }
 }
 
@@ -277,7 +277,7 @@ fun UpdateCheck() {
         title = {
             Text(
                 when (s) {
-                    Stage.Offer -> "فيه تحديث جديد 🎉"
+                    Stage.Offer -> "فيه تحديث جديد"
                     Stage.NeedsPermission -> "خطوة وحدة قبل التحديث"
                     Stage.Downloading -> "جاري التنزيل…"
                     Stage.Installing -> "جاري التثبيت…"
