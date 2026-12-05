@@ -1548,8 +1548,8 @@ function addChat(text, mine, who, priv, meta) {
   keepShown(d);
   if (meta && meta.id) drawMsgReacts(meta.id);
 }
-// a message fades after 8s; a new reaction (or holding it) brings it back for another 8s so everyone sees it
-function keepShown(d, ms = 8000) {
+// a message fades after 30s; a new reaction (or holding it) brings it back for another 30s so everyone sees it
+function keepShown(d, ms = 30000) {
   clearTimeout(d._fade); clearTimeout(d._gone); d.style.opacity = '';
   d._fade = setTimeout(() => { if (d.classList.contains('held')) return keepShown(d, 3000); d.style.opacity = '0'; d._gone = setTimeout(() => d.remove(), 800); }, ms);
 }
