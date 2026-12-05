@@ -102,7 +102,7 @@ private fun fold(c: Char): Char? = when (c) {
  * A whole-word or exact-phrase hit ranks first, then tighter and earlier matches.
  * Returns the score (lower is better) and the matched character positions, or null.
  */
-private fun match(text: String, query: String): Pair<Int, Set<Int>>? {
+internal fun match(text: String, query: String): Pair<Int, Set<Int>>? {
     val q = query.mapNotNull(::fold).filter { !it.isWhitespace() }
     if (q.isEmpty()) return 0 to emptySet()
     // Folded text with a map back to original positions.

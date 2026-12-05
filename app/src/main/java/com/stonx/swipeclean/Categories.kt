@@ -84,6 +84,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.LaunchedEffect
 import coil.compose.AsyncImage
 import java.io.File
 
@@ -124,15 +127,52 @@ fun CategoriesScreen(state: FeedState, open: (CategoryKey) -> Unit, openFile: (S
     var creating by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Category?>(null) }
     var deleting by remember { mutableStateOf<Category?>(null) }
-    val keys = CategoryKey.builtIn + state.customCategories.map { CategoryKey.Custom(it) }
     val (cols, setCols) = rememberColumns("category_columns", 3)
     var searching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    // Search here looks for categories by name (letters in order, any letter form).
+    val keys = (CategoryKey.builtIn + state.customCategories.map { CategoryKey.Custom(it) })
+        .filter { !searching || query.isBlank() || match(it.title, query) != null }
+    if (searching) BackHandler { searching = false; query = "" }
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(PageBg).safeDrawingPadding()) {
-        BigHeader("الفئات") {
-            RoundButton({ searching = true }) { Icon(Icons.Filled.Search, "بحث في التعليقات", tint = Color.White) }
-            GridSizeButton(cols, setCols)
+        if (searching) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = Color.White, fontSize = 17.sp),
+                    cursorBrush = SolidColor(Accent),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.weight(1f).focusRequester(focus),
+                    decorationBox = { inner ->
+                        Row(
+                            Modifier.fillMaxWidth().background(FieldBg, RoundedCornerShape(24.dp))
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Filled.Search, null, tint = Color.Gray, modifier = Modifier.size(20.dp))
+                            Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                                if (query.isEmpty()) Text("ابحث عن فئة…", color = Color.Gray, fontSize = 17.sp)
+                                inner()
+                            }
+                        }
+                    },
+                )
+                RoundButton({ searching = false; query = "" }) { Icon(Icons.Filled.Close, "إغلاق البحث", tint = Color.White) }
+            }
+            LaunchedEffect(Unit) { focus.requestFocus() }
+        } else {
+            BigHeader("الفئات") {
+                RoundButton({ searching = true }) { Icon(Icons.Filled.Search, "بحث عن فئة", tint = Color.White) }
+                GridSizeButton(cols, setCols)
+            }
         }
         LazyVerticalGrid(
             columns = GridCells.Fixed(cols),
@@ -185,7 +225,10 @@ fun CategoriesScreen(state: FeedState, open: (CategoryKey) -> Unit, openFile: (S
                     Text(countFmt.format(files.size), color = Color.Gray, fontSize = 14.sp)
                 }
             }
-            item(key = "add") {
+            if (searching && keys.isEmpty()) item(key = "none") {
+                Text("ما فيه فئة بهذا الاسم", color = Color.Gray, modifier = Modifier.padding(top = 24.dp))
+            }
+            if (!searching) item(key = "add") {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
                         Modifier
@@ -204,7 +247,6 @@ fun CategoriesScreen(state: FeedState, open: (CategoryKey) -> Unit, openFile: (S
             }
         }
     }
-    CommentSearch(state, visible = searching, onOpen = openFile) { searching = false }
     }
 
     if (creating) NameDialog("فئة جديدة", "", onDismiss = { creating = false }) {
