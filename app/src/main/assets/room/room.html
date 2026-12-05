@@ -1767,8 +1767,8 @@ $('chatbar').onsubmit = (e) => {
   e.preventDefault();
   const msg = $('chatIn').value.trim().slice(0, 120); if (!msg) return;
   if (isMuted(cid)) { muteClose(); return toast(t('mutedNow')); }
-  if (editing) {   // send the change to whoever got the message
-    const { id, d } = editing; editing = null;
+  if (msgEdit) {   // send the change to whoever got the message
+    const { id, d } = msgEdit; msgEdit = null;
     if (d._tx) d._tx.textContent = msg; markEdited(d); keepShown(d);
     const info = msgInfo.get(id) || {};
     if (info.to) live().filter((p) => info.to.includes(p.cid)).forEach((p) => sendTo(p, { t: 'edit', id, text: msg }));
@@ -1790,9 +1790,9 @@ $('chatbar').onsubmit = (e) => {
 const picked = new Map();   // cid -> name
 let atFrom = -1, atList = [], atHi = 0;
 let replyTo = null;   // { c, n, x } — the message being answered
-let editing = null;   // { id, d } — my message being edited
+let msgEdit = null;   // { id, d } — my message being edited
 function startEdit(d, id) {
-  editing = { id, d }; replyTo = null;
+  msgEdit = { id, d }; replyTo = null;
   $('chatIn').value = d._tx ? d._tx.textContent : ''; drawReply(); keepShown(d, 120000);
   const el = $('chatIn'); el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
   try { navigator.vibrate && navigator.vibrate(25); } catch (er) {}
@@ -1806,11 +1806,11 @@ const cleanRe = (r) => (r && typeof r === 'object' && typeof r.x === 'string' ? 
 function syncAbove() { const h = $('above').offsetHeight; document.body.style.setProperty('--ab', (h ? h + 8 : 0) + 'px'); }
 function drawReply() {
   const el = $('rq');
-  if (editing) {
+  if (msgEdit) {
     const tx = document.createElement('span'), b = document.createElement('b'), x = document.createElement('span');
-    tx.className = 'tx'; b.textContent = '✏️ ' + t('editing'); tx.append(b, document.createTextNode(editing.d._tx ? editing.d._tx.textContent : ''));
+    tx.className = 'tx'; b.textContent = '✏️ ' + t('editing'); tx.append(b, document.createTextNode(msgEdit.d._tx ? msgEdit.d._tx.textContent : ''));
     x.className = 'x'; x.textContent = '✕'; x.onpointerdown = (e) => e.preventDefault();
-    x.onclick = (e) => { e.stopPropagation(); const d = editing.d; editing = null; $('chatIn').value = ''; keepShown(d, 4000); drawReply(); };
+    x.onclick = (e) => { e.stopPropagation(); const d = msgEdit.d; msgEdit = null; $('chatIn').value = ''; keepShown(d, 4000); drawReply(); };
     el.replaceChildren(tx, x); el.classList.add('show'); return syncAbove();
   }
   if (!replyTo) { el.classList.remove('show'); el.replaceChildren(); return syncAbove(); }
@@ -1820,7 +1820,7 @@ function drawReply() {
   el.replaceChildren(tx, x); el.classList.add('show'); syncAbove();
 }
 function startReply(q) {
-  if (editing) { editing = null; $('chatIn').value = ''; }
+  if (msgEdit) { msgEdit = null; $('chatIn').value = ''; }
   if (isMuted(cid)) return toast(t('mutedNow'));
   replyTo = q; $('tray').classList.remove('show'); $('chatbar').classList.add('show'); drawReply(); $('chatIn').focus();
 }
