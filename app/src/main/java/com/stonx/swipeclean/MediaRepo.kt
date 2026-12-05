@@ -28,24 +28,26 @@ data class TrashEntry(
 class MediaRepo(private val ctx: Context) {
 
     private val trashDir = File(Environment.getExternalStorageDirectory(), ".FarzTrash")
-    // Kept next to the trash on shared storage, so they survive reinstalling the app.
+
+    // Kept next to the trash on shared storage, so it survives reinstalling the app.
     private val trashIndex = File(trashDir, "index.json")
-    private val keptFile = File(trashDir, "kept.txt")
 
     init {
         trashDir.mkdirs()
         File(trashDir, ".nomedia").let { if (!it.exists()) it.createNewFile() }
-        // Move data from the old private location (version 1.0 to 1.2).
-        listOf("trash.json" to trashIndex, "kept.txt" to keptFile).forEach { (old, new) ->
-            val f = File(ctx.filesDir, old)
-            if (f.exists() && !new.exists()) f.copyTo(new)
-            f.delete()
+        // Move the index from the old private location (versions 1.0 to 1.2).
+        File(ctx.filesDir, "trash.json").let { old ->
+            if (old.exists() && !trashIndex.exists()) old.copyTo(trashIndex)
+            old.delete()
         }
+        // The "kept" list is no longer used: every launch shows everything again.
+        File(ctx.filesDir, "kept.txt").delete()
+        File(trashDir, "kept.txt").delete()
     }
 
     // ---------- gallery ----------
 
-    /** Every image and video on the device, oldest first. */
+    /** Every image and video on the device. */
     fun queryAll(): List<MediaItem> {
         val uri = MediaStore.Files.getContentUri("external")
         val cols = arrayOf(
@@ -72,27 +74,16 @@ class MediaRepo(private val ctx: Context) {
                 if (path.contains("/.FarzTrash/")) continue
                 if (!File(path).exists()) continue
                 val taken = c.getLong(iTaken)
-                val date = if (taken > 0) taken else c.getLong(iAdded) * 1000
                 out += MediaItem(
                     id = c.getLong(iId),
                     path = path,
                     isVideo = c.getInt(iType) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO,
-                    date = date,
+                    date = if (taken > 0) taken else c.getLong(iAdded) * 1000,
                 )
             }
         }
-        out.sortBy { it.date }
         return out
     }
-
-    // ---------- kept list (so finished items don't come back next time) ----------
-
-    fun loadKept(): Set<String> =
-        if (keptFile.exists()) keptFile.readLines().filter { it.isNotBlank() }.toSet() else emptySet()
-
-    fun appendKept(path: String) = keptFile.appendText(path + "\n")
-
-    fun saveKept(paths: Set<String>) = keptFile.writeText(paths.joinToString("\n", postfix = "\n"))
 
     // ---------- trash ----------
 

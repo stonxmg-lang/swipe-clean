@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -49,13 +50,13 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 @Composable
-fun TrashScreen(state: SortState, onBack: () -> Unit) {
+fun TrashScreen(state: FeedState, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var toRestore by remember { mutableStateOf<TrashEntry?>(null) }
     var confirmEmpty by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().padding(12.dp)) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") }
             Column {
@@ -77,7 +78,7 @@ fun TrashScreen(state: SortState, onBack: () -> Unit) {
             }
         } else {
             Text(
-                "اضغط على أي ملف لاسترجاعه.",
+                "اضغط على أي ملف لاسترجاعه، وبيرجع في مكانك الحالي.",
                 color = Color.Gray, fontSize = 13.sp,
                 modifier = Modifier.padding(vertical = 6.dp),
             )
@@ -132,7 +133,7 @@ fun TrashScreen(state: SortState, onBack: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     toRestore = null
-                    scope.launch { state.restore(e) }
+                    scope.launch { state.restoreFromTrash(e) }
                 }) { Text("استرجاع") }
             },
             dismissButton = { TextButton(onClick = { toRestore = null }) { Text("إلغاء") } },

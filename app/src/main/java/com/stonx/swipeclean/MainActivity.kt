@@ -9,8 +9,9 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,10 +51,11 @@ class App : Application(), ImageLoaderFactory {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    Box(Modifier.safeDrawingPadding()) { Root() }
+                    Root()
                 }
             }
         }
@@ -80,22 +82,24 @@ private fun Root() {
         return
     }
 
-    val state = remember { SortState(MediaRepo(ctx.applicationContext)) }
+    val state = remember { FeedState(MediaRepo(ctx.applicationContext)) }
     LaunchedEffect(Unit) { state.load() }
+    // Hoisted so the feed keeps its place while the trash screen is open.
+    val pager = rememberPagerState { state.items.size }
     var showTrash by remember { mutableStateOf(false) }
 
     if (showTrash) {
         BackHandler { showTrash = false }
         TrashScreen(state, onBack = { showTrash = false })
     } else {
-        SwipeScreen(state, openTrash = { showTrash = true })
+        FeedScreen(state, pager, openTrash = { showTrash = true })
     }
 }
 
 @Composable
 private fun PermissionScreen(onGrant: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().padding(32.dp),
+        Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
