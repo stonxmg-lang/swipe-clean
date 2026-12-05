@@ -1,6 +1,31 @@
 package com.stonx.swipeclean.room
 
 import android.annotation.SuppressLint
+import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import coil.compose.AsyncImage
+import com.stonx.swipeclean.CategoryKey
+import com.stonx.swipeclean.FeedState
+import java.io.File
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -72,103 +97,259 @@ val RoomIcon = ImageVector.Builder("room", 24.dp, 24.dp, 24f, 24f)
     ).build()
 
 /**
- * The watch room (formerly the STONX Watch Room server on Termux), built into Farz:
- * one tap starts the server and a public link; the room itself opens right here.
+ * The cinema (formerly the STONX Watch Room server on Termux), built into Farz:
+ * your name once, pick a video from "السينما" or "الفيديوهات", start, share the link, go in.
  */
 @Composable
-fun RoomScreen() {
+fun RoomScreen(state: FeedState) {
     val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("farz", Context.MODE_PRIVATE) }
+    var name by remember { mutableStateOf(prefs.getString("cinema_name", "").orEmpty()) }
+    var editingName by remember { mutableStateOf(name.isBlank()) }
+    var movie by remember { mutableStateOf(prefs.getString("cinema_movie", null)?.takeIf { File(it).exists() }) }
+    var picking by remember { mutableStateOf(false) }
     var inside by remember { mutableStateOf(false) }
     val link = Room.link
 
-    if (inside && link is LinkState.Ready) {
-        RoomWeb(link.url) { inside = false }
+    val ownerUrl = Room.ownerUrl(name)
+    if (inside && ownerUrl != null) {
+        RoomWeb(ownerUrl) { inside = false }
         return
     }
 
-    Column(
-        Modifier.fillMaxSize().background(PageBg).safeDrawingPadding().verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
-    ) {
-        Text(
-            "غرفة المشاهدة", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 30.sp,
-            modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 14.dp),
-        )
+    Box(Modifier.fillMaxSize().background(PageBg)) {
+        Column(
+            Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        ) {
+            Row(Modifier.padding(start = 4.dp, top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("السينما", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 30.sp, modifier = Modifier.weight(1f))
+                if (!editingName) {
+                    Text(
+                        name, color = Color.White, fontSize = 13.sp,
+                        modifier = Modifier.clip(CircleShape).background(FieldBg).clickable { editingName = true }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
 
-        if (!Room.running) {
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardBg).padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(Modifier.size(72.dp).clip(CircleShape).background(Accent.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-                    Icon(RoomIcon, null, tint = Accent, modifier = Modifier.size(36.dp))
+            // ---- your name: required, asked once, editable any time ----
+            if (editingName) {
+                NameCard(name) { n ->
+                    name = n
+                    prefs.edit().putString("cinema_name", n).apply()
+                    editingName = false
+                }
+                return@Column
+            }
+
+            if (!Room.running) {
+                Text("الفيلم", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+                MovieCard(movie, onPick = { picking = true })
+                Pill(
+                    "تشغيل السينما", if (movie != null) Accent else FieldBg, Modifier.fillMaxWidth().padding(top = 16.dp),
+                ) {
+                    val m = movie
+                    if (m == null) picking = true else Room.start(ctx, m)
+                }
+                Hint("تلفونك بيبقى السيرفر: الفيلم بيتعرض من مكانه على التلفون من غير رفع، وصحابك بيتفرجوا من الرابط. السينما تكفي ${Room.capacity(ctx)} أشخاص على تلفونك.")
+                return@Column
+            }
+
+            // ---- running ----
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardBg).padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(Ok))
+                    Text("السينما شغالة", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(start = 10.dp))
+                }
+                val pct = Room.moviePct
+                val movieLine = when {
+                    Room.movieError != null -> "⚠️ " + Room.movieError
+                    pct == null || pct < 1.0 -> "تجهيز الفيلم" + (pct?.takeIf { it > 0 }?.let { " ${(it * 100).toInt()}%" } ?: "…")
+                    else -> "الفيلم جاهز: " + Room.movieName
                 }
                 Text(
-                    "اتفرج مع صحابك في نفس الوقت", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp,
-                    modifier = Modifier.padding(top = 16.dp),
+                    movieLine, color = if (Room.movieError != null) Bad else Color(0xFFE0E0E0), fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 12.dp),
                 )
-                Text(
-                    "تلفونك بيبقى السيرفر: شغّل الغرفة، ابعت الرابط لصحابك، ارفع الفيلم مرة واحدة والكل يتفرج مع بعض ويتكلم في الشات.",
-                    color = Color.Gray, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
-                )
-                Pill("تشغيل الغرفة", Accent, Modifier.fillMaxWidth().padding(top = 22.dp)) { Room.start(ctx) }
+                Text("رابط السينما", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
+                val share = Room.shareUrl
+                when {
+                    share != null -> {
+                        Text(
+                            share.removePrefix("https://"), color = Color.White, fontSize = 14.sp,
+                            style = TextStyle(textDirection = TextDirection.Ltr),
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FieldBg)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                        )
+                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Pill("نسخ", FieldBg, Modifier.weight(1f)) {
+                                ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("cinema", share))
+                                Toast.makeText(ctx, "اتنسخ الرابط", Toast.LENGTH_SHORT).show()
+                            }
+                            Pill("مشاركة", FieldBg, Modifier.weight(1f)) {
+                                ctx.startActivity(
+                                    Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, share), null)
+                                )
+                            }
+                        }
+                    }
+                    link is LinkState.Failed -> {
+                        Text(link.message, color = Bad, fontSize = 14.sp)
+                        Pill("رابط جديد", FieldBg, Modifier.fillMaxWidth().padding(top = 10.dp)) { Room.newLink(ctx) }
+                    }
+                    else -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Accent)
+                        Text("جاري تجهيز الرابط…", color = Color(0xFFE0E0E0), fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
+                    }
+                }
             }
-            Hint("الفيلم بيتخزن على تلفونك بس، وبيتمسح لوحده أول ما توقف الغرفة.")
-            return@Column
+
+            val canEnter = ownerUrl != null
+            Pill("ادخل السينما", if (canEnter) Accent else FieldBg, Modifier.fillMaxWidth().padding(top = 14.dp)) {
+                if (canEnter) inside = true
+            }
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (link is LinkState.Ready) Pill("رابط جديد", FieldBg, Modifier.weight(1f)) { Room.newLink(ctx) }
+                Box(
+                    Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(25.dp)).border(1.dp, Bad, RoundedCornerShape(25.dp))
+                        .clickable { Room.stop(ctx) },
+                    contentAlignment = Alignment.Center,
+                ) { Text("إيقاف السينما", color = Bad, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+            }
+            Hint("السينما بتفضل شغالة لو قفلت الشاشة أو خرجت من فرز. صحابك بيكتبوا أسماءهم ويدخلوا من الرابط.")
         }
 
-        // ---- running ----
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardBg).padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(Ok))
-                Text("الغرفة شغالة", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(start = 10.dp))
+        MoviePicker(state, picking, onDismiss = { picking = false }) { path ->
+            movie = path
+            prefs.edit().putString("cinema_movie", path).apply()
+            picking = false
+        }
+    }
+}
+
+@Composable
+private fun NameCard(current: String, onSave: (String) -> Unit) {
+    var text by remember { mutableStateOf(current) }
+    var error by remember { mutableStateOf(false) }
+    fun save() { val n = text.trim(); if (n.isEmpty()) error = true else onSave(n.take(24)) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardBg).padding(20.dp)) {
+        Text("اسمك في السينما", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Text("صحابك هيشوفوه في الشات. بتكتبه مرة واحدة، وتقدر تغيّره في أي وقت.", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+        BasicTextField(
+            value = text,
+            onValueChange = { text = it.take(24); error = false },
+            singleLine = true,
+            textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
+            cursorBrush = SolidColor(Accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { save() }),
+            decorationBox = { inner ->
+                Box(
+                    Modifier.fillMaxWidth().background(FieldBg, RoundedCornerShape(26.dp))
+                        .border(1.dp, if (error) Bad else Color.Transparent, RoundedCornerShape(26.dp))
+                        .padding(horizontal = 20.dp, vertical = 15.dp),
+                ) {
+                    if (text.isEmpty()) Text("اسمك", color = Color.Gray, fontSize = 16.sp)
+                    inner()
+                }
+            },
+        )
+        if (error) Text("لازم تكتب اسمك", color = Bad, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp, top = 6.dp))
+        Pill("حفظ", Accent, Modifier.fillMaxWidth().padding(top = 14.dp)) { save() }
+    }
+}
+
+@Composable
+private fun MovieCard(path: String?, onPick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(CardBg).clickable(onClick = onPick).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(width = 96.dp, height = 64.dp).clip(RoundedCornerShape(14.dp)).background(FieldBg), contentAlignment = Alignment.Center) {
+            if (path != null) AsyncImage(File(path), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            else Icon(RoomIcon, null, tint = Color.Gray, modifier = Modifier.size(28.dp))
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(
+                path?.let { File(it).nameWithoutExtension } ?: "اختار الفيلم", color = Color.White, fontSize = 15.sp,
+                fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            Text(if (path != null) "اضغط للتغيير" else "من السينما أو الفيديوهات", color = Color.Gray, fontSize = 12.sp)
+        }
+    }
+}
+
+/** Like the comments panel: two category previews (السينما, الفيديوهات), then that category's videos. */
+@Composable
+private fun BoxScope.MoviePicker(state: FeedState, visible: Boolean, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf<CategoryKey?>(null) }
+    if (visible) BackHandler { if (open != null) open = null else onDismiss() }
+    AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.matchParentSize()) {
+        Box(Modifier.fillMaxSize().background(Color(0x88000000)).clickable(remember { MutableInteractionSource() }, null, onClick = onDismiss))
+    }
+    AnimatedVisibility(
+        visible, enter = slideInVertically { it }, exit = slideOutVertically { it },
+        modifier = Modifier.align(Alignment.BottomCenter),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 600.dp)
+                .background(Color(0xFF161618), RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                .clickable(remember { MutableInteractionSource() }, null) {}
+                .navigationBarsPadding().padding(bottom = 12.dp),
+        ) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+                Text(
+                    open?.title ?: "اختار الفيلم", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+                if (open != null) Text(
+                    "رجوع", color = Color.Gray, fontSize = 14.sp,
+                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp).clickable { open = null },
+                )
             }
-            Text("رابط الغرفة", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
-            when (link) {
-                is LinkState.Ready -> {
-                    Text(
-                        link.url.removePrefix("https://"), color = Color.White, fontSize = 15.sp,
-                        style = TextStyle(textDirection = TextDirection.Ltr),
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FieldBg)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                    )
-                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Pill("نسخ", FieldBg, Modifier.weight(1f)) {
-                            ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("room", link.url))
-                            Toast.makeText(ctx, "اتنسخ الرابط", Toast.LENGTH_SHORT).show()
-                        }
-                        Pill("مشاركة", FieldBg, Modifier.weight(1f)) {
-                            ctx.startActivity(
-                                Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link.url), null)
-                            )
+            val key = open
+            if (key == null) {
+                Row(Modifier.padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for (k in listOf(CategoryKey.Cinema, CategoryKey.Videos)) {
+                        val list = state.itemsOf(k)
+                        Column(Modifier.weight(1f).clickable { open = k }) {
+                            Box(
+                                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(22.dp)).background(FieldBg),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val first = list.firstOrNull()
+                                if (first != null) AsyncImage(File(first.path), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                else Icon(RoomIcon, null, tint = Color.Gray, modifier = Modifier.size(36.dp))
+                            }
+                            Text(k.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
+                            Text("${list.size}", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
                         }
                     }
                 }
-                is LinkState.Failed -> {
-                    Text(link.message, color = Bad, fontSize = 14.sp)
-                    Pill("رابط جديد", FieldBg, Modifier.fillMaxWidth().padding(top = 10.dp)) { Room.newLink(ctx) }
-                }
-                else -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Accent)
-                    Text("جاري تجهيز الرابط…", color = Color(0xFFE0E0E0), fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
+            } else {
+                val list = state.itemsOf(key)
+                if (list.isEmpty()) {
+                    Text(
+                        if (key == CategoryKey.Cinema) "السينما فاضية. انقل فيديوهات لها من زر النقل في السكرول." else "ما فيه فيديوهات",
+                        color = Color.Gray, fontSize = 14.sp, textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 24.dp),
+                    )
+                } else LazyVerticalGrid(
+                    GridCells.Fixed(3),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(list, key = { it.path }) { item ->
+                        AsyncImage(
+                            File(item.path), null, contentScale = ContentScale.Crop,
+                            modifier = Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(FieldBg)
+                                .clickable { open = null; onPick(item.path) },
+                        )
+                    }
                 }
             }
         }
-
-        Pill(
-            "ادخل الغرفة", if (link is LinkState.Ready) Accent else FieldBg,
-            Modifier.fillMaxWidth().padding(top = 14.dp),
-        ) { if (link is LinkState.Ready) inside = true }
-
-        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (link is LinkState.Ready) Pill("رابط جديد", FieldBg, Modifier.weight(1f)) { Room.newLink(ctx) }
-            Box(
-                Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(25.dp)).border(1.dp, Bad, RoundedCornerShape(25.dp))
-                    .clickable { Room.stop(ctx) },
-                contentAlignment = Alignment.Center,
-            ) { Text("إيقاف الغرفة", color = Bad, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
-        }
-        Hint("الغرفة بتفضل شغالة لو قفلت الشاشة أو خرجت من فرز. سرعة الرفع عندك = عدد المتفرجين × جودة الفيلم، فالواي فاي أحسن.")
     }
 }
 

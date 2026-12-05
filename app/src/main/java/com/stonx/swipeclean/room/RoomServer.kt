@@ -19,8 +19,17 @@ import java.util.concurrent.TimeUnit
  * serves the room pages, takes the movie upload, hands out its parts, and passes the
  * room's messages between browsers over one WebSocket each.
  */
-class RoomServer(private val ctx: Context, port: Int) : NanoWSD("0.0.0.0", port) {
+class RoomServer(
+    private val ctx: Context,
+    port: Int,
+    /** The one room this phone runs, its owner's secret, and how many people it takes. */
+    val roomId: String,
+    private val ownerKey: String,
+    private val maxPeople: Int,
+) : NanoWSD("0.0.0.0", port) {
     val movies = Movies(ctx, File(ctx.filesDir, "room-movies"))
+    /** The movie picked in Farz before starting. */
+    @Volatile var preset: Movies.Movie? = null
     private val sessions = ConcurrentHashMap<String, Pair<String, Peer>>() // cid -> (room, socket)
 
     // ---------- relay (a tiny stand-in for the PeerJS broker) ----------
@@ -154,12 +163,33 @@ class RoomServer(private val ctx: Context, port: Int) : NanoWSD("0.0.0.0", port)
 
     private fun serveStatic(s: IHTTPSession): Response {
         var p = s.uri
-        if (p == "/" || p.isEmpty()) p = "/index.html"
-        else if (Regex("""^/r/[\w-]+/?$""").matches(p) || p == "/room") p = "/room.html"
+        // No front page: whoever opens the bare link goes straight to the room.
+        if (p == "/" || p.isEmpty() || p == "/index.html") {
+            return newFixedLengthResponse(Response.Status.TEMPORARY_REDIRECT, "text/plain", "").apply { addHeader("Location", "/r/$roomId") }
+        }
+        // The owner enters from Farz: their name and ownership are set, then straight in (no name gate).
+        Regex("""^/owner/([\w-]+)$""").find(p)?.let { m ->
+            if (m.groupValues[1] != roomId || s.parameters["k"]?.firstOrNull() != ownerKey) return json(403, JSONObject().put("error", "forbidden"))
+            val name = JSONObject.quote(s.parameters["n"]?.firstOrNull().orEmpty().take(24))
+            val id = JSONObject.quote(roomId)
+            val html = "<!doctype html><meta charset=utf-8><script>try{localStorage.setItem('wr_name',$name);" +
+                "localStorage.setItem('wr2_own_'+$id,'1');sessionStorage.setItem('wr_autojoin','1')}catch(e){}" +
+                "location.replace('/r/'+$id)</script>"
+            return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html).apply { addHeader("Cache-Control", "no-store") }
+        }
+        if (Regex("""^/r/[\w-]+/?$""").matches(p) || p == "/room") p = "/room.html"
         if (".." in p) return json(403, JSONObject().put("error", "forbidden"))
         val bytes = asset(p) ?: asset("$p.html")?.also { p = "$p.html" } ?: return json(404, JSONObject().put("error", "not found"))
         val ext = p.substringAfterLast('.', "").lowercase()
-        return newFixedLengthResponse(Response.Status.OK, MIME[ext] ?: "application/octet-stream", ByteArrayInputStream(bytes), bytes.size.toLong()).apply {
+        val body = when (p) {
+            // how many people the room takes depends on this phone
+            "/room.html" -> String(bytes).replace("const MAX = 5;", "const MAX = $maxPeople;").toByteArray()
+            "/i18n.js" -> Regex("""(roomFull5|fullP): '([^']*)'""").replace(String(bytes)) {
+                "${it.groupValues[1]}: '${it.groupValues[2].replace(Regex("[5۵]"), maxPeople.toString())}'"
+            }.toByteArray()
+            else -> bytes
+        }
+        return newFixedLengthResponse(Response.Status.OK, MIME[ext] ?: "application/octet-stream", ByteArrayInputStream(body), body.size.toLong()).apply {
             addHeader("Cache-Control", if (p.startsWith("/vendor/")) "public, max-age=31536000, immutable" else "no-cache")
             addHeader("X-Content-Type-Options", "nosniff")
         }
@@ -176,6 +206,13 @@ class RoomServer(private val ctx: Context, port: Int) : NanoWSD("0.0.0.0", port)
         val len = s.headers["content-length"]?.toLongOrNull() ?: 0L
 
         if (s.uri == "/api/health") return json(200, JSONObject().put("ok", true))
+
+        // GET /api/room/<id>/movie: the movie picked in Farz, which the owner's page puts on screen
+        if (parts.getOrNull(1) == "room" && parts.getOrNull(3) == "movie") {
+            Movies.drain(s.inputStream, len)
+            val m = preset?.takeIf { parts[2] == roomId } ?: return json(404, JSONObject().put("error", "no movie"))
+            return json(200, movies.status(m).put("mid", m.mid))
+        }
 
         // POST /api/upload/start?room=&name=&size=  -> { mid, chunk }
         if (method == Method.POST && parts.getOrNull(1) == "upload" && parts.getOrNull(2) == "start") {

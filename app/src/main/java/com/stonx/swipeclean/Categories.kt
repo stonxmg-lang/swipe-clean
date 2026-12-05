@@ -113,6 +113,7 @@ internal val CategoryIcon: ImageVector = ImageVector.Builder("category", 24.dp, 
 private fun emptyHint(key: CategoryKey): String = when (key) {
     CategoryKey.Favorites -> "اضغط ❤️ أو ضغطتين على أي صورة، وتنضاف هنا"
     CategoryKey.Downloads -> "ما فيه ملفات في مجلد التنزيلات"
+    CategoryKey.Cinema -> "انقل فيديوهات للسينما من زر النقل، عشان تختارها بسرعة لما تشغّل السينما"
     is CategoryKey.Custom -> "انقل ملفات لهذي الفئة من زر النقل"
     else -> "ما فيه ملفات هنا"
 }
@@ -497,7 +498,9 @@ private fun MoveBody(state: FeedState, item: MediaItem, onDismiss: () -> Unit) {
         )
         HorizontalDivider(color = Color(0x22FFFFFF))
 
-        if (state.customCategories.isEmpty()) {
+        // The cinema takes videos only.
+        val targets = (if (item.isVideo) listOf(CategoryKey.CINEMA) else emptyList()) + state.customCategories
+        if (targets.isEmpty()) {
             Text(
                 "ما عندك فئات لسه. اكتب اسم أول فئة تحت.",
                 color = Color.Gray,
@@ -505,7 +508,7 @@ private fun MoveBody(state: FeedState, item: MediaItem, onDismiss: () -> Unit) {
             )
         } else {
             LazyColumn(Modifier.weight(1f, fill = false)) {
-                items(state.customCategories, key = { it.id }) { c ->
+                items(targets, key = { it.id }) { c ->
                     val here = c.id == current?.id
                     Row(
                         Modifier.fillMaxWidth().clickable { moveTo(c) }.padding(horizontal = 18.dp, vertical = 14.dp),
@@ -517,7 +520,8 @@ private fun MoveBody(state: FeedState, item: MediaItem, onDismiss: () -> Unit) {
                             fontWeight = if (here) FontWeight.Bold else FontWeight.Normal,
                             modifier = Modifier.weight(1f).padding(horizontal = 14.dp),
                         )
-                        Text("${state.itemsOf(CategoryKey.Custom(c)).size}", color = Color.Gray, fontSize = 13.sp)
+                        val key = if (c.id == CategoryKey.CINEMA.id) CategoryKey.Cinema else CategoryKey.Custom(c)
+                        Text("${state.itemsOf(key).size}", color = Color.Gray, fontSize = 13.sp)
                         if (here) Icon(Icons.Filled.Check, null, tint = Accent, modifier = Modifier.padding(start = 10.dp).size(20.dp))
                     }
                     HorizontalDivider(color = Color(0x11FFFFFF), modifier = Modifier.padding(horizontal = 18.dp))

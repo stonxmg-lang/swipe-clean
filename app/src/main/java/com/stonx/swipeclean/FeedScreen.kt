@@ -198,7 +198,7 @@ fun FeedScreen(
                                 )
                                 HorizontalDivider(color = Color(0x22FFFFFF))
                                 DropdownMenuItem(
-                                    text = { Text("غرفة المشاهدة") },
+                                    text = { Text("السينما") },
                                     leadingIcon = { Icon(com.stonx.swipeclean.room.RoomIcon, null) },
                                     trailingIcon = {
                                         if (com.stonx.swipeclean.room.Room.running) Badge(containerColor = Color(0xFF4CAF50)) { Text("●") }

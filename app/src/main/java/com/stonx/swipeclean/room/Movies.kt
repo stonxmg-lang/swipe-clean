@@ -24,7 +24,8 @@ class HttpError(val code: Int, message: String, val received: Long? = null) : Ex
  * kept in a small memory cache so several viewers asking for the same part cost one read.
  */
 class Movies(private val ctx: Context, private val dir: File) {
-    class Movie(val mid: String, val room: String, val cid: String, val name: String, val size: Long, val src: File) {
+    /** [local]: a video already on this phone, picked in Farz. It is read in place and never deleted. */
+    class Movie(val mid: String, val room: String, val cid: String, val name: String, val size: Long, var src: File, val local: Boolean = false) {
         @Volatile var received = 0L
         @Volatile var status = "uploading"
         @Volatile var stage = "upload"
@@ -79,6 +80,19 @@ class Movies(private val ctx: Context, private val dir: File) {
         val m = Movie(mid, room, cid, (name ?: "movie").take(200), size, File(mdir, "src"))
         m.src.createNewFile()
         movies[mid] = m
+        return m
+    }
+
+    /** The movie picked in Farz: no upload, it is prepared straight from where it lies. */
+    fun startLocal(room: String, file: File): Movie {
+        dir.mkdirs()
+        val rnd = ByteArray(2).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+        val mid = "m" + System.currentTimeMillis().toString(36) + rnd
+        File(dir, mid).mkdirs()
+        val m = Movie(mid, room, "", file.nameWithoutExtension.take(200), file.length(), file, local = true)
+        m.received = m.size
+        movies[mid] = m
+        finish(m)
         return m
     }
 
@@ -147,7 +161,7 @@ class Movies(private val ctx: Context, private val dir: File) {
 
     private fun remux(m: Movie, info: Info?) {
         m.stage = "convert"; m.pct = 0.0
-        val out = File(m.src.parentFile, "conv.mp4")
+        val out = File(File(dir, m.mid), "conv.mp4")
         val audioOk = info?.aCodec in setOf("aac", "mp3")
         val args = mutableListOf("-y", "-nostdin", "-i", m.src.path, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-c:v", "copy")
         if (info?.vCodec == "hevc") args += listOf("-tag:v", "hvc1")
@@ -167,9 +181,13 @@ class Movies(private val ctx: Context, private val dir: File) {
         m.ff = null
         if (m.dead) throw IllegalStateException("cancelled")
         if (code != 0) throw IllegalStateException("ffmpeg failed: " + (errTail.lines().lastOrNull { it.isNotBlank() } ?: code))
-        // the converted copy replaces the upload (saves space)
-        m.src.delete()
-        out.renameTo(m.src)
+        if (m.local) {
+            m.src = out // the user's own file stays untouched
+        } else {
+            // the converted copy replaces the upload (saves space)
+            m.src.delete()
+            out.renameTo(m.src)
+        }
     }
 
     private fun process(m: Movie) {

@@ -33,7 +33,8 @@ sealed interface DlStatus {
     data class Running(val p: DlProgress) : DlStatus
     data object Saving : DlStatus
     data class Done(val path: String) : DlStatus
-    data class Failed(val message: String) : DlStatus
+    /** [detail] is yt-dlp's own words, for copying when the plain [message] isn't enough. */
+    data class Failed(val message: String, val detail: String = "") : DlStatus
     data object Canceled : DlStatus
 }
 
@@ -219,7 +220,7 @@ object Downloads {
         } catch (e: Throwable) {
             val canceled = job.cancelRequested
             post {
-                job.status = if (canceled) DlStatus.Canceled else DlStatus.Failed(shortError(e))
+                job.status = if (canceled) DlStatus.Canceled else DlStatus.Failed(shortError(e), (e.message ?: e.toString()).takeLast(3000))
                 DownloadService.result(ctx, job)
                 save(ctx)
                 if (canceled) main.postDelayed({ jobs.remove(job) }, 1500)
@@ -261,7 +262,9 @@ object Downloads {
         return when {
             "unsupported url" in l -> "الموقع هذا غير مدعوم"
             "private" in l || "login" in l || "sign in" in l -> "المحتوى خاص أو يحتاج تسجيل دخول"
-            "not available" in l || "unavailable" in l -> "الفيديو غير متاح"
+            "requested format" in l -> "يوتيوب ما أعطى صيغة تنفع، جرّب تاني بعد شوية"
+            "content isn't available" in l || "try again later" in l -> "يوتيوب مانع التنزيل مؤقتًا، جرّب بعد شوية"
+            "video unavailable" in l || "not available" in l -> "الفيديو غير متاح"
             "unable to download webpage" in l || "network" in l || "timed out" in l -> "مشكلة في الاتصال بالنت"
             else -> line.removePrefix("ERROR:").trim()
         }

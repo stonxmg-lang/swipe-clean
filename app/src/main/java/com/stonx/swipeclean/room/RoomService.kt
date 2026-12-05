@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
+import android.net.Uri
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -39,11 +40,43 @@ object Room {
         internal set
     var link by mutableStateOf<LinkState>(LinkState.Off)
         internal set
+    var roomId by mutableStateOf("")
+        internal set
+    internal var ownerKey = ""
+    /** The movie being prepared: null before start, then 0..1, or an error. */
+    var moviePct by mutableStateOf<Double?>(null)
+        internal set
+    var movieError by mutableStateOf<String?>(null)
+        internal set
+    var movieName by mutableStateOf("")
+        internal set
 
-    val localUrl get() = "http://localhost:$port"
+    val movieReady get() = moviePct == 1.0
+    /** The link friends open. */
+    val shareUrl get() = (link as? LinkState.Ready)?.let { "${it.url}/r/$roomId" }
+    /** The link the owner opens inside Farz (sets their name and makes them the owner). */
+    fun ownerUrl(name: String) = (link as? LinkState.Ready)?.let {
+        "${it.url}/owner/$roomId?k=$ownerKey&n=" + Uri.encode(name)
+    }
 
-    fun start(ctx: Context) {
-        ContextCompat.startForegroundService(ctx, Intent(ctx, RoomService::class.java))
+    fun start(ctx: Context, moviePath: String) {
+        ContextCompat.startForegroundService(
+            ctx, Intent(ctx, RoomService::class.java).putExtra(RoomService.EXTRA_MOVIE, moviePath),
+        )
+    }
+
+    /** How many people this phone can serve at once (each one streams the movie from it). */
+    fun capacity(ctx: Context): Int {
+        val mem = android.app.ActivityManager.MemoryInfo()
+        (ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(mem)
+        val gb = mem.totalMem / (1024.0 * 1024 * 1024)
+        val cores = Runtime.getRuntime().availableProcessors()
+        return when {
+            gb >= 7.5 && cores >= 8 -> 8
+            gb >= 5.5 -> 6
+            gb >= 3.5 -> 4
+            else -> 3
+        }
     }
 
     fun stop(ctx: Context) {
@@ -76,13 +109,18 @@ class RoomService : Service() {
             ACTION_STOP -> { shutdown(); return START_NOT_STICKY }
             ACTION_RELINK -> { if (server != null) startTunnel(); return START_NOT_STICKY }
         }
-        if (server == null) startRoom()
+        if (server == null) startRoom(intent?.getStringExtra(EXTRA_MOVIE))
         return START_NOT_STICKY
     }
 
-    private fun startRoom() {
+    private fun startRoom(moviePath: String?) {
+        val rnd = java.security.SecureRandom()
+        val alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+        val id = (1..6).map { alphabet[rnd.nextInt(alphabet.length)] }.joinToString("")
+        val key = (1..24).map { alphabet[rnd.nextInt(alphabet.length)] }.joinToString("")
+        val cap = Room.capacity(this)
         val srv = (3000..3020).firstNotNullOfOrNull { p ->
-            runCatching { RoomServer(applicationContext, p).also { it.start(0, false) } }.getOrNull()
+            runCatching { RoomServer(applicationContext, p, id, key, cap).also { it.start(0, false) } }.getOrNull()
         }
         if (srv == null) {
             main.post { Room.link = LinkState.Failed("ما قدرت أشغّل السيرفر") }
@@ -97,10 +135,34 @@ class RoomService : Service() {
             .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "farz:room").apply { acquire() }
         main.post {
             Room.port = srv.listeningPort
+            Room.roomId = id
+            Room.ownerKey = key
             Room.running = true
+            Room.moviePct = null
+            Room.movieError = null
             update()
         }
+        moviePath?.let { path -> startMovie(srv, java.io.File(path)) }
         startTunnel()
+    }
+
+    /** Prepares the picked movie and reports its progress to the screen. */
+    private fun startMovie(srv: RoomServer, file: java.io.File) {
+        thread(name = "room-movie") {
+            val m = runCatching { srv.movies.startLocal(srv.roomId, file) }.getOrElse { e ->
+                main.post { Room.movieError = e.message ?: "تعذر فتح الفيلم" }
+                return@thread
+            }
+            srv.preset = m
+            main.post { Room.movieName = m.name; Room.moviePct = 0.0 }
+            while (server === srv) {
+                val pct = if (m.status == "ready") 1.0 else if (m.stage == "convert") m.pct.coerceAtMost(0.99) else 0.0
+                val err = m.error
+                main.post { Room.moviePct = pct; Room.movieError = err }
+                if (m.status == "ready" || m.status == "error") break
+                Thread.sleep(500)
+            }
+        }
     }
 
     private fun startTunnel() {
@@ -150,6 +212,8 @@ class RoomService : Service() {
             Room.running = false
             Room.link = LinkState.Off
             Room.port = 0
+            Room.moviePct = null
+            Room.movieError = null
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -167,7 +231,7 @@ class RoomService : Service() {
 
     private fun ensureChannel() {
         getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CHANNEL, "غرفة المشاهدة", NotificationManager.IMPORTANCE_LOW))
+            .createNotificationChannel(NotificationChannel(CHANNEL, "السينما", NotificationManager.IMPORTANCE_LOW))
     }
 
     private fun note(): Notification {
@@ -180,23 +244,24 @@ class RoomService : Service() {
             this, 4, Intent(this, RoomService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
         )
         val text = when (val l = Room.link) {
-            is LinkState.Ready -> l.url.removePrefix("https://")
+            is LinkState.Ready -> (Room.shareUrl ?: l.url).removePrefix("https://")
             is LinkState.Failed -> l.message
             else -> "جاري تجهيز الرابط…"
         }
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("غرفة المشاهدة شغالة")
+            .setContentTitle("السينما شغالة")
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "إيقاف الغرفة", stop)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "إيقاف السينما", stop)
             .build()
     }
 
     companion object {
         const val ACTION_STOP = "com.stonx.swipeclean.ROOM_STOP"
+        const val EXTRA_MOVIE = "movie"
         const val ACTION_RELINK = "com.stonx.swipeclean.ROOM_RELINK"
         private const val CHANNEL = "room"
         private const val NOTE_ID = 8101

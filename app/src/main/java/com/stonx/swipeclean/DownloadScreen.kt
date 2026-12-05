@@ -333,7 +333,14 @@ private fun JobCard(job: DlJob, queuePos: Int, onOpenFile: (String) -> Unit) {
             }
             DlStatus.Saving -> StatusLine("جاري الحفظ…", Color(0xFFBDBDBD))
             is DlStatus.Done -> StatusLine("تم · محفوظ في Download/Farz · اضغط للفتح", Ok)
-            is DlStatus.Failed -> StatusLine(st.message, Bad)
+            is DlStatus.Failed -> Text(
+                st.message + "  ·  نسخ التفاصيل", color = Bad, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp, end = 8.dp).clickable {
+                    ctx.getSystemService(ClipboardManager::class.java)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("error", st.detail.ifBlank { st.message }))
+                    Toast.makeText(ctx, "اتنسخ الخطأ، ابعته لي", Toast.LENGTH_SHORT).show()
+                },
+            )
             DlStatus.Canceled -> StatusLine("اتلغى", Color.Gray)
         }
     }

@@ -1875,7 +1875,9 @@ $('title').textContent = $('gateTitle').textContent = titleOf(); document.title 
 let wakeLockSentinel = null;
 async function keepAwake() { try { if (!wakeLockSentinel || wakeLockSentinel.released) wakeLockSentinel = await navigator.wakeLock.request('screen'); } catch (_) {} }
 async function join() {
-  const name = $('nameIn').value.trim() || t('guest');
+  const name = $('nameIn').value.trim();
+  // a name is required: nobody walks into the cinema as "guest"
+  if (!name) { const el = $('nameIn'); el.style.borderColor = '#ff4d6d'; el.placeholder = t('namePh') + ' *'; el.focus(); return; }
   store.set('wr_name', name);
   vids.forEach((v) => { v.muted = true; v.play().catch(() => {}); v.pause(); });  // unlock playback inside the tap
   joined = true; muted = false; show(0);
@@ -1885,6 +1887,25 @@ async function join() {
   if (!room.owner && store.get('wr2_own_' + roomId)) { room.owner = cid; room.ok = [cid]; saveRoom(); }   // I made this room
   await loadHave();
   connect();
+  presetMovie();
+}
+// Farz: the movie picked in the app before starting the cinema goes on screen as soon as the owner is in charge.
+// Only once per movie, so the owner can still change it from inside the room as before.
+async function presetMovie() {
+  let done = null;
+  for (let i = 0; i < 600 && joined; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    if (cid !== room.owner || !isMaster) continue;
+    let st = null;
+    try { const r = await fetch('/api/room/' + roomId + '/movie', { cache: 'no-store' }); if (r.ok) st = await r.json(); } catch (e) {}
+    if (!st) return;
+    if (st.status === 'error') return toast('⚠️ ' + (st.error || t('problem')));
+    if (st.status !== 'ready') { prepInfo = { name: st.name, pct: Math.round((st.pct || 0) * 100) }; send({ t: 'prep', ...prepInfo }); continue; }
+    if (done === st.mid) return;
+    done = st.mid; prepInfo = null; send({ t: 'prep', done: true });
+    if (!room.movie || room.movie.id !== st.mid) act('movie', { movie: { id: st.mid, name: st.name, src: SERVER_SRC, parts: st.parts } });
+    return;
+  }
 }
 $('joinBtn').onclick = join;
 $('nameIn').onkeydown = (e) => e.key === 'Enter' && join();

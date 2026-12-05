@@ -186,7 +186,7 @@ private fun Root(incoming: androidx.compose.runtime.MutableState<Incoming?>) {
         }
         Screen.Room -> {
             BackHandler(onBack = back)
-            com.stonx.swipeclean.room.RoomScreen()
+            com.stonx.swipeclean.room.RoomScreen(state)
         }
         is Screen.Grid -> {
             BackHandler(onBack = back)

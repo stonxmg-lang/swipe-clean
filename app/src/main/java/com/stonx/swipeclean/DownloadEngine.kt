@@ -55,9 +55,10 @@ class DownloadEngine(
         // "android" client first: plain direct streams (fast, audio included). Default client as
         // a quality fallback, tv_embedded last because it never needs a PO token.
         val profiles = listOf(
-            Profile("youtube:player_client=android", jsAvailable),
             Profile(null, jsAvailable),
-            Profile("youtube:player_client=tv_embedded", jsAvailable),
+            Profile("youtube:player_client=tv,web_safari", jsAvailable),
+            Profile("youtube:player_client=android_vr", false),
+            Profile("youtube:player_client=ios", false),
         )
 
         var lastError: Exception? = null
@@ -297,7 +298,6 @@ class DownloadEngine(
         request.addOption("--retries", "10")
         request.addOption("--fragment-retries", "10")
         request.addOption("--extractor-retries", "3")
-        request.addOption("--check-formats")
         request.addOption("-N", "4")
         when (mode) {
             DlMode.VIDEO -> {
@@ -333,10 +333,10 @@ class DownloadEngine(
         return "no such option" in m || "unrecognized arguments" in m || "unknown option" in m
     }
 
+    /** YouTube answers each client differently, so almost any failure is worth one more client. */
     private fun isRetryableMediaError(e: Throwable): Boolean {
         val m = (e.message ?: "").lowercase()
-        return "403" in m || "unable to download video data" in m || "unable to download webpage" in m ||
-            "forbidden" in m
+        return "unsupported url" !in m && "private video" !in m && "has been removed" !in m
     }
 
     companion object {

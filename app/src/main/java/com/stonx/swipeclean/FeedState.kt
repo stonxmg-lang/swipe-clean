@@ -78,6 +78,7 @@ class FeedState(private val repo: MediaRepo) {
             CategoryKey.Screenshots -> "/screenshots/" in p
             CategoryKey.Camera -> "/dcim/camera/" in p
             CategoryKey.Downloads -> "/download/" in p
+            CategoryKey.Cinema -> item.isVideo && assigned[item.path] == CategoryKey.CINEMA.id
             is CategoryKey.Custom -> assigned[item.path] == key.category.id
         }
     }
@@ -105,7 +106,9 @@ class FeedState(private val repo: MediaRepo) {
         if (filter == CategoryKey.All || matches(item, filter)) items.add((current + 1).coerceAtMost(items.size), item)
     }
 
-    fun categoryOf(path: String): Category? = assigned[path]?.let { id -> customCategories.firstOrNull { it.id == id } }
+    fun categoryOf(path: String): Category? = assigned[path]?.let { id ->
+        if (id == CategoryKey.CINEMA.id) CategoryKey.CINEMA else customCategories.firstOrNull { it.id == id }
+    }
 
     fun createCategory(name: String): Category? {
         val n = name.trim()
