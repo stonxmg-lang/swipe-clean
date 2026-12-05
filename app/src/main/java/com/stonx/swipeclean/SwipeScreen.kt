@@ -1,6 +1,13 @@
 package com.stonx.swipeclean
 
-import android.widget.VideoView
+import android.net.Uri
+import android.view.TextureView
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -281,18 +288,7 @@ private fun VideoContent(item: MediaItem, isTop: Boolean) {
     var playing by remember(item.path) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (playing && isTop) {
-            AndroidView(
-                factory = { ctx ->
-                    VideoView(ctx).apply {
-                        setVideoPath(item.path)
-                        setOnPreparedListener { mp ->
-                            mp.isLooping = true
-                            start()
-                        }
-                    }
-                },
-                onRelease = { it.stopPlayback() },
-            )
+            VideoPlayer(item.path)
         } else {
             AsyncImage(
                 model = File(item.path),
@@ -319,4 +315,37 @@ private fun VideoContent(item: MediaItem, isTop: Boolean) {
             )
         }
     }
+}
+
+/** Plays a video inside the card. TextureView draws in the normal view layer, so it shows above the card background. */
+@Composable
+private fun VideoPlayer(path: String) {
+    val ctx = LocalContext.current
+    val player = remember(path) {
+        ExoPlayer.Builder(ctx).build().apply {
+            setMediaItem(androidx.media3.common.MediaItem.fromUri(Uri.fromFile(File(path))))
+            repeatMode = Player.REPEAT_MODE_ONE
+            playWhenReady = true
+            prepare()
+        }
+    }
+    var ratio by remember(path) { mutableFloatStateOf(0f) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    ratio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                }
+            }
+        }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+    AndroidView(
+        factory = { c -> TextureView(c).also { player.setVideoTextureView(it) } },
+        modifier = if (ratio > 0f) Modifier.aspectRatio(ratio) else Modifier.fillMaxSize(),
+    )
 }
