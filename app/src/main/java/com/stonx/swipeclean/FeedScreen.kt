@@ -46,6 +46,10 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Badge
@@ -100,6 +104,7 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
     val ctx = LocalContext.current
     var showNotes by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(pager) {
         snapshotFlow { pager.currentPage }.collect { state.current = it }
@@ -150,9 +155,33 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
             // Trash, then search to its right (physical order, also in the Arabic layout).
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(Modifier.align(AbsoluteAlignment.TopLeft), verticalAlignment = Alignment.CenterVertically) {
-                    BadgedBox(badge = { if (state.trash.isNotEmpty()) Badge { Text("${state.trash.size}") } }) {
-                        IconButton(onClick = openTrash) {
-                            Icon(Icons.Filled.Delete, "السلة", tint = Color.White)
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Filled.Menu, "القائمة", tint = Color.White)
+                        }
+                        // Restore Arabic direction inside the menu.
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("الفئات") },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.List, null) },
+                                    onClick = {
+                                        menuOpen = false
+                                        Toast.makeText(ctx, "الفئات جاية في التحديث الجاي", Toast.LENGTH_SHORT).show()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("سلة المحذوفات") },
+                                    leadingIcon = { Icon(Icons.Filled.Delete, null) },
+                                    trailingIcon = {
+                                        if (state.trash.isNotEmpty()) Badge { Text("${state.trash.size}") }
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        openTrash()
+                                    },
+                                )
+                            }
                         }
                     }
                     IconButton(onClick = { showSearch = true }) {
