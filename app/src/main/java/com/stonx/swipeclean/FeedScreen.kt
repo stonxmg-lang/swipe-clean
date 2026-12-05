@@ -43,6 +43,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -97,6 +98,7 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     var showNotes by remember { mutableStateOf(false) }
+    var showSearch by remember { mutableStateOf(false) }
 
     LaunchedEffect(pager) {
         snapshotFlow { pager.currentPage }.collect { state.current = it }
@@ -144,12 +146,17 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
                 style = shadowText,
                 modifier = Modifier.align(AbsoluteAlignment.TopRight).padding(top = 8.dp),
             )
-            BadgedBox(
-                badge = { if (state.trash.isNotEmpty()) Badge { Text("${state.trash.size}") } },
-                modifier = Modifier.align(AbsoluteAlignment.TopLeft),
-            ) {
-                IconButton(onClick = openTrash) {
-                    Icon(Icons.Filled.Delete, "السلة", tint = Color.White)
+            // Trash, then search to its right (physical order, also in the Arabic layout).
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(Modifier.align(AbsoluteAlignment.TopLeft), verticalAlignment = Alignment.CenterVertically) {
+                    BadgedBox(badge = { if (state.trash.isNotEmpty()) Badge { Text("${state.trash.size}") } }) {
+                        IconButton(onClick = openTrash) {
+                            Icon(Icons.Filled.Delete, "السلة", tint = Color.White)
+                        }
+                    }
+                    IconButton(onClick = { showSearch = true }) {
+                        Icon(Icons.Filled.Search, "بحث في التعليقات", tint = Color.White)
+                    }
                 }
             }
             state.message?.let {
@@ -212,6 +219,7 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
         // Drawn over the feed (not a separate window) so it rises with the keyboard.
         val sheetItem = state.currentItem
         CommentsSheet(state, sheetItem, visible = showNotes && sheetItem != null) { showNotes = false }
+        CommentSearch(state, visible = showSearch) { showSearch = false }
     }
 }
 
