@@ -46,9 +46,12 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -99,12 +102,15 @@ private val shadowText = TextStyle(shadow = Shadow(Color.Black, blurRadius = 8f)
 private val dateFmt = SimpleDateFormat("d MMMM yyyy", Locale("ar"))
 
 @Composable
-fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
+fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit, openCategories: () -> Unit) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     var showNotes by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    var showMove by remember { mutableStateOf(false) }
+
+    if (state.filter != CategoryKey.All) BackHandler { state.showAll() }
 
     LaunchedEffect(pager) {
         snapshotFlow { pager.currentPage }.collect { state.current = it }
@@ -164,12 +170,13 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DropdownMenuItem(
                                     text = { Text("الفئات") },
-                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.List, null) },
+                                    leadingIcon = { Icon(CategoryIcon, null) },
                                     onClick = {
                                         menuOpen = false
-                                        Toast.makeText(ctx, "الفئات جاية في التحديث الجاي", Toast.LENGTH_SHORT).show()
+                                        openCategories()
                                     },
                                 )
+                                HorizontalDivider(color = Color(0x22FFFFFF))
                                 DropdownMenuItem(
                                     text = { Text("سلة المحذوفات") },
                                     leadingIcon = { Icon(Icons.Filled.Delete, null) },
@@ -187,6 +194,20 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
                     IconButton(onClick = { showSearch = true }) {
                         Icon(Icons.Filled.Search, "بحث في التعليقات", tint = Color.White)
                     }
+                }
+            }
+            if (state.filter != CategoryKey.All) {
+                Row(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 8.dp)
+                        .background(Color(0x99000000), CircleShape)
+                        .clickable { state.showAll() }
+                        .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(state.filter.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Icon(Icons.Filled.Close, "عرض الكل", tint = Color.White, modifier = Modifier.padding(start = 6.dp).size(16.dp))
                 }
             }
             state.message?.let {
@@ -236,10 +257,7 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
                     enabled = state.restorable > 0,
                 ) { scope.launch { state.restoreLast() } }
 
-                // What "move" does is decided in the next version; for now it only says so.
-                SideButton(MoveIcon, "نقل", enabled = item != null) {
-                    Toast.makeText(ctx, "النقل جاي في التحديث الجاي", Toast.LENGTH_SHORT).show()
-                }
+                SideButton(MoveIcon, "نقل", enabled = item != null) { showMove = true }
 
                 SideButton(
                     Icons.Filled.Delete, "حذف",
@@ -252,6 +270,7 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
         // Drawn over the feed (not a separate window) so it rises with the keyboard.
         val sheetItem = state.currentItem
         CommentsSheet(state, sheetItem, visible = showNotes && sheetItem != null) { showNotes = false }
+        MoveSheet(state, sheetItem, visible = showMove && sheetItem != null) { showMove = false }
         CommentSearch(state, visible = showSearch) { showSearch = false }
     }
 }

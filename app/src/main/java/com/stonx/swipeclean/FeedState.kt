@@ -19,7 +19,13 @@ class FeedState(private val repo: MediaRepo) {
 
     var loading by mutableStateOf(true)
         private set
+    /** Every photo and video, in this launch's order. */
+    val all = mutableStateListOf<MediaItem>()
+
+    /** What the feed shows: [all], or one category of it. */
     val items = mutableStateListOf<MediaItem>()
+    var filter by mutableStateOf<CategoryKey>(CategoryKey.All)
+        private set
     val trash = mutableStateListOf<TrashEntry>()
 
     /** Page the user is on; kept in sync by the feed screen. */
@@ -39,18 +45,115 @@ class FeedState(private val repo: MediaRepo) {
 
     val currentItem: MediaItem? get() = items.getOrNull(current)
 
-    /** Liked in this session. What a like does is decided in a later version. */
+    /** Favorites (the ❤️ button and double tap), by file path. Saved. */
     val liked = mutableStateMapOf<String, Boolean>()
+
+    /** The user's own categories, and which one each file was moved to. Saved. */
+    val customCategories = mutableStateListOf<Category>()
+    val assigned = mutableStateMapOf<String, String>()
 
     /** Private notes per file path. */
     val notes = mutableStateMapOf<String, List<Note>>()
 
+    // ---------- favorites and categories ----------
+
+    /** Adds to favorites; already there → nothing changes. */
     fun like(path: String) {
+        if (liked[path] == true) return
         liked[path] = true
+        saveCategories()
     }
 
     fun toggleLike(path: String) {
         if (liked.remove(path) == null) liked[path] = true
+        saveCategories()
+    }
+
+    fun matches(item: MediaItem, key: CategoryKey): Boolean {
+        val p = item.path.lowercase()
+        return when (key) {
+            CategoryKey.All -> true
+            CategoryKey.Favorites -> liked[item.path] == true
+            CategoryKey.Videos -> item.isVideo
+            CategoryKey.Screenshots -> "/screenshots/" in p
+            CategoryKey.Camera -> "/dcim/camera/" in p
+            CategoryKey.Downloads -> "/download/" in p
+            is CategoryKey.Custom -> assigned[item.path] == key.category.id
+        }
+    }
+
+    fun itemsOf(key: CategoryKey): List<MediaItem> =
+        if (key == CategoryKey.All) all.toList() else all.filter { matches(it, key) }
+
+    /** Shows only [key] in the feed, starting at [startPath] when given. */
+    fun openCategory(key: CategoryKey, startPath: String? = null) {
+        val list = itemsOf(key)
+        filter = key
+        items.clear()
+        items.addAll(list)
+        scrollTo = startPath?.let { p -> list.indexOfFirst { it.path == p } }?.takeIf { it >= 0 } ?: 0
+    }
+
+    /** Back to everything, staying on the file that is on screen. */
+    fun showAll() = openCategory(CategoryKey.All, currentItem?.path)
+
+    fun categoryOf(path: String): Category? = assigned[path]?.let { id -> customCategories.firstOrNull { it.id == id } }
+
+    fun createCategory(name: String): Category? {
+        val n = name.trim()
+        if (n.isEmpty()) return null
+        customCategories.firstOrNull { it.name == n }?.let { return it }
+        val c = Category(System.currentTimeMillis().toString(36), n)
+        customCategories.add(c)
+        saveCategories()
+        return c
+    }
+
+    fun renameCategory(c: Category, name: String) {
+        val n = name.trim()
+        if (n.isEmpty()) return
+        val i = customCategories.indexOfFirst { it.id == c.id }
+        if (i < 0) return
+        val renamed = c.copy(name = n)
+        customCategories[i] = renamed
+        if (filter == CategoryKey.Custom(c)) filter = CategoryKey.Custom(renamed)
+        saveCategories()
+    }
+
+    /** Removes the category; its files stay on the phone, just without a category. */
+    fun deleteCategory(c: Category) {
+        customCategories.removeAll { it.id == c.id }
+        assigned.entries.removeAll { it.value == c.id }
+        if (filter == CategoryKey.Custom(c)) showAll()
+        saveCategories()
+    }
+
+    /** Moves the file to [c] (out of any other category), or out of its category when null. */
+    fun moveTo(path: String, c: Category?) {
+        if (c == null) assigned.remove(path) else assigned[path] = c.id
+        saveCategories()
+    }
+
+    private fun renamePath(old: String, new: String) {
+        if (old == new) return
+        notes.remove(old)?.let { notes[new] = it; saveNotes() }
+        assigned.remove(old)?.let { assigned[new] = it }
+        liked.remove(old)?.let { liked[new] = it }
+        saveCategories()
+    }
+
+    private fun forgetPaths(paths: Collection<String>) {
+        var changed = false
+        paths.forEach {
+            if (assigned.remove(it) != null) changed = true
+            if (liked.remove(it) != null) changed = true
+        }
+        if (changed) saveCategories()
+    }
+
+    private fun saveCategories() {
+        val d = CategoryData(customCategories.toList(), assigned.toMap(), liked.keys.toSet())
+        repo.saveCategories(d) // small file; written right away so nothing is lost
     }
 
     suspend fun addNote(path: String, text: String) {
@@ -72,10 +175,7 @@ class FeedState(private val repo: MediaRepo) {
         saveNotes()
     }
 
-    private suspend fun saveNotes() {
-        val snapshot = notes.toMap()
-        withContext(Dispatchers.IO) { repo.saveNotes(snapshot) }
-    }
+    private fun saveNotes() = repo.saveNotes(notes.toMap())
 
     suspend fun load() {
         loading = true
@@ -90,7 +190,13 @@ class FeedState(private val repo: MediaRepo) {
             repo.fixIndexedTrash(loaded).also { if (it != loaded) repo.saveTrash(it) }
         }
         val n = withContext(Dispatchers.IO) { repo.loadNotes() }
+        val cats = withContext(Dispatchers.IO) { repo.loadCategories() }
+        this.all.clear(); this.all.addAll(all)
+        filter = CategoryKey.All
         items.clear(); items.addAll(all)
+        customCategories.clear(); customCategories.addAll(cats.custom)
+        assigned.clear(); assigned.putAll(cats.assign)
+        liked.clear(); cats.favorites.forEach { liked[it] = true }
         trash.clear(); trash.addAll(t)
         notes.clear(); notes.putAll(n)
         // Comments on files that are neither on the phone nor in the trash (deleted for good,
@@ -101,6 +207,8 @@ class FeedState(private val repo: MediaRepo) {
             orphans.forEach { notes.remove(it) }
             saveNotes()
         }
+        // Same for favorites and categories.
+        forgetPaths((assigned.keys + liked.keys).filter { it !in inTrash && !File(it).exists() })
         loading = false
     }
 
@@ -112,6 +220,7 @@ class FeedState(private val repo: MediaRepo) {
             return
         }
         items.removeAt(index)
+        all.removeAll { it.path == item.path }
         trash.add(0, entry)
         deleted.addLast(entry)
         restorable = deleted.size
@@ -141,8 +250,9 @@ class FeedState(private val repo: MediaRepo) {
         trash.addAll(failed)
         deleted.removeAll { it in gone }
         restorable = deleted.size
-        // A file deleted for good takes its comments with it.
+        // A file deleted for good takes its comments, favorite and category with it.
         if (gone.map { notes.remove(it.originalPath) != null }.any { it }) saveNotes()
+        forgetPaths(gone.map { it.originalPath })
         message = if (failed.isEmpty()) "تم حذف ${gone.size} ملف نهائيًا من الجهاز"
         else "انحذف ${gone.size}، وتعذّر حذف ${failed.size} (باقية في السلة)"
     }
@@ -154,11 +264,12 @@ class FeedState(private val repo: MediaRepo) {
         }
         trash.remove(entry)
         saveTrash()
-        if (path != entry.originalPath) {
-            notes.remove(entry.originalPath)?.let { notes[path] = it; saveNotes() }
-        }
+        renamePath(entry.originalPath, path)
+        val restored = MediaItem(-1, path, entry.isVideo, entry.date)
         val at = current.coerceIn(0, items.size)
-        items.add(at, MediaItem(-1, path, entry.isVideo, entry.date))
+        val inAll = items.getOrNull(at)?.let { here -> all.indexOfFirst { it.path == here.path } }?.takeIf { it >= 0 } ?: 0
+        all.add(inAll, restored)
+        items.add(at, restored)
         scrollTo = at
     }
 

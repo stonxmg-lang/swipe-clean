@@ -16,6 +16,16 @@ data class MediaItem(
     val date: Long,        // millis
 )
 
+/** A category the user made. Files stay where they are; membership lives in categories.json. */
+data class Category(val id: String, val name: String)
+
+/** Everything about categories that is saved: the user's categories, who is in which, favorites. */
+data class CategoryData(
+    val custom: List<Category>,
+    val assign: Map<String, String>, // file path -> category id (one category per file)
+    val favorites: Set<String>,      // file paths
+)
+
 /** A private note on a file. Stored only on this phone, never sent anywhere. */
 data class Note(val text: String, val at: Long)
 
@@ -38,6 +48,7 @@ class MediaRepo(private val ctx: Context) {
     // Kept next to the trash on shared storage, so it survives reinstalling the app.
     private val trashIndex = File(trashDir, "index.json")
     private val notesFile = File(trashDir, "notes.json")
+    private val categoriesFile = File(trashDir, "categories.json")
 
     init {
         trashDir.mkdirs()
@@ -263,6 +274,32 @@ class MediaRepo(private val ctx: Context) {
             }
         }
         notesFile.writeText(o.toString())
+    }
+
+    // ---------- categories ----------
+
+    fun loadCategories(): CategoryData {
+        val empty = CategoryData(emptyList(), emptyMap(), emptySet())
+        if (!categoriesFile.exists()) return empty
+        return runCatching {
+            val o = JSONObject(categoriesFile.readText())
+            val c = o.optJSONArray("custom") ?: JSONArray()
+            val a = o.optJSONObject("assign") ?: JSONObject()
+            val f = o.optJSONArray("fav") ?: JSONArray()
+            CategoryData(
+                custom = (0 until c.length()).map { c.getJSONObject(it).let { j -> Category(j.getString("id"), j.getString("n")) } },
+                assign = a.keys().asSequence().associateWith { a.getString(it) },
+                favorites = (0 until f.length()).map { f.getString(it) }.toSet(),
+            )
+        }.getOrDefault(empty)
+    }
+
+    fun saveCategories(d: CategoryData) {
+        val o = JSONObject()
+            .put("custom", JSONArray().apply { d.custom.forEach { put(JSONObject().put("id", it.id).put("n", it.name)) } })
+            .put("assign", JSONObject().apply { d.assign.forEach { (k, v) -> put(k, v) } })
+            .put("fav", JSONArray().apply { d.favorites.forEach { put(it) } })
+        categoriesFile.writeText(o.toString())
     }
 
     // ---------- gallery index ----------

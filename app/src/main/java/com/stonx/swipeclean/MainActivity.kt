@@ -62,6 +62,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private sealed interface Screen {
+    data object Feed : Screen
+    data object Trash : Screen
+    data object Categories : Screen
+    data class Grid(val key: CategoryKey) : Screen
+}
+
 @Composable
 private fun Root() {
     val ctx = LocalContext.current
@@ -87,13 +94,30 @@ private fun Root() {
     LaunchedEffect(Unit) { state.load() }
     // Hoisted so the feed keeps its place while the trash screen is open.
     val pager = rememberPagerState { state.items.size }
-    var showTrash by remember { mutableStateOf(false) }
+    var screen by remember { mutableStateOf<Screen>(Screen.Feed) }
+    val back = { screen = if (screen is Screen.Grid) Screen.Categories else Screen.Feed }
 
-    if (showTrash) {
-        BackHandler { showTrash = false }
-        TrashScreen(state, onBack = { showTrash = false })
-    } else {
-        FeedScreen(state, pager, openTrash = { showTrash = true })
+    when (val sc = screen) {
+        Screen.Feed -> FeedScreen(
+            state, pager,
+            openTrash = { screen = Screen.Trash },
+            openCategories = { screen = Screen.Categories },
+        )
+        Screen.Trash -> {
+            BackHandler(onBack = back)
+            TrashScreen(state, onBack = back)
+        }
+        Screen.Categories -> {
+            BackHandler(onBack = back)
+            CategoriesScreen(state, onBack = back, open = { screen = Screen.Grid(it) })
+        }
+        is Screen.Grid -> {
+            BackHandler(onBack = back)
+            CategoryGridScreen(state, sc.key, onBack = back) { path ->
+                state.openCategory(sc.key, path)
+                screen = Screen.Feed
+            }
+        }
     }
 }
 
