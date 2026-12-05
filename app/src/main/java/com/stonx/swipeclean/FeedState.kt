@@ -78,7 +78,12 @@ class FeedState(private val repo: MediaRepo) {
 
     suspend fun load() {
         loading = true
-        val all = withContext(Dispatchers.IO) { repo.queryAll().shuffled() }
+        // Newest photo or video first, then everything else in random order.
+        val all = withContext(Dispatchers.IO) {
+            val found = repo.queryAll()
+            val newest = found.maxByOrNull { it.date }
+            listOfNotNull(newest) + (found - setOfNotNull(newest)).shuffled()
+        }
         val t = withContext(Dispatchers.IO) {
             val loaded = repo.loadTrash()
             repo.fixIndexedTrash(loaded).also { if (it != loaded) repo.saveTrash(it) }
