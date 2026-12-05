@@ -1,14 +1,20 @@
 package com.stonx.swipeclean
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,6 +25,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -26,6 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +49,7 @@ import java.net.URL
 
 private const val LATEST_RELEASE =
     "https://api.github.com/repos/stonxmg-lang/swipe-clean/releases/latest"
+private const val CHECK_EVERY_MS = 2 * 60 * 1000L
 
 private data class Release(val versionCode: Int, val name: String, val notes: String, val apkUrl: String)
 
@@ -77,22 +89,13 @@ private fun download(url: String, dest: File, onProgress: (Float) -> Unit) {
     part.renameTo(dest)
 }
 
-/**
- * Android installs silently only when this app is its own installer of record (Android 12+).
- * The first update through [installApk] makes it so; until then Android shows one confirmation.
- */
-private fun canUpdateSilently(ctx: Context): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-        runCatching {
-            ctx.packageManager.getInstallSourceInfo(ctx.packageName).installingPackageName == ctx.packageName
-        }.getOrDefault(false)
-
-/** Installs through Android's own PackageInstaller (the same API app stores use). */
+/** Installs through Android's own PackageInstaller: no other app is involved. */
 private fun installApk(ctx: Context, apk: File) {
     val installer = ctx.packageManager.packageInstaller
     val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
         setAppPackageName(ctx.packageName)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Silent once Farz installed itself before; otherwise Android shows one confirmation.
             setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
     }
@@ -111,7 +114,50 @@ private fun installApk(ctx: Context, apk: File) {
     }
 }
 
-/** Receives the install result; shows Android's confirmation when it is still required. */
+// ---------- notifications ----------
+
+private object UpdateNotice {
+    private const val CHANNEL = "updates"
+    private const val ID = 7001
+
+    private fun channel(ctx: Context) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(CHANNEL) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL, "تحديثات فرز", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+    }
+
+    private fun openApp(ctx: Context) = PendingIntent.getActivity(
+        ctx, 0,
+        Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    fun show(ctx: Context, title: String, text: String, progress: Float? = null, ongoing: Boolean = false) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return
+        channel(ctx)
+        val b = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setOngoing(ongoing)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(!ongoing)
+            .setContentIntent(openApp(ctx))
+        if (progress != null) b.setProgress(100, (progress * 100).toInt(), progress < 0f)
+        if (!ongoing) b.setSmallIcon(android.R.drawable.stat_sys_download_done)
+        runCatching { NotificationManagerCompat.from(ctx).notify(ID, b.build()) }
+    }
+
+    fun cancel(ctx: Context) = NotificationManagerCompat.from(ctx).cancel(ID)
+}
+
+/** Result of the install: Android's confirmation when needed, or the error. */
 class InstallResultReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
@@ -123,117 +169,178 @@ class InstallResultReceiver : BroadcastReceiver() {
                 }
                 confirm?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
-            PackageInstaller.STATUS_SUCCESS -> Unit
-            else -> Toast.makeText(
-                ctx,
-                "تعذّر تثبيت التحديث: " + (intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""),
-                Toast.LENGTH_LONG,
-            ).show()
+            PackageInstaller.STATUS_SUCCESS -> Unit // the app restarts; UpdatedReceiver says so
+            else -> {
+                val why = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
+                UpdateNotice.show(ctx, "تعذّر تحديث فرز", "افتح التطبيق وجرّب مرة ثانية. $why")
+                Toast.makeText(ctx, "تعذّر تثبيت التحديث", Toast.LENGTH_LONG).show()
+            }
         }
     }
 }
 
+/** Runs right after the new version is installed. */
+class UpdatedReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        UpdateNotice.show(ctx, "تم تحديث فرز ✅", "أنت الآن على ${BuildConfig.VERSION_NAME}. اضغط للفتح")
+    }
+}
+
+// ---------- in-app flow ----------
+
+private enum class Stage { Offer, NeedsPermission, Downloading, Installing, Failed }
+
 /**
- * On every launch: look for a newer release on GitHub.
- * - Silent mode available: download in the background and install when the user leaves the app,
- *   so the next launch is already the new version (like store updates).
- * - Otherwise: ask once (enable "install unknown apps", then one confirmation from Android).
+ * Checks GitHub each time the app comes to the front (at most every 2 minutes).
+ * A newer version is offered in a dialog; nothing happens without "تحديث".
+ * Progress is shown in the dialog and in a notification.
  */
 @Composable
 fun UpdateCheck() {
     val ctx = LocalContext.current
+    val app = ctx.applicationContext
     val scope = rememberCoroutineScope()
     var release by remember { mutableStateOf<Release?>(null) }
-    var checked by remember { mutableStateOf(false) }
-    var readyApk by remember { mutableStateOf<File?>(null) }   // downloaded, waiting for ON_STOP
-    var askUser by remember { mutableStateOf(false) }
-    var progress by remember { mutableFloatStateOf(-1f) }      // -1 = not downloading
-    var error by remember { mutableStateOf<String?>(null) }
+    var stage by remember { mutableStateOf<Stage?>(null) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var lastCheck by remember { mutableLongStateOf(0L) }
+    var skipped by remember { mutableIntStateOf(0) } // version the user said "later" to
     val apk = remember { File(ctx.cacheDir, "updates/farz.apk") }
-    var resumes by remember { mutableStateOf(0) } // re-read the install permission after Settings
 
-    fun downloadThen(after: (File) -> Unit) {
+    fun startDownload() {
+        val r = release ?: return
+        stage = Stage.Downloading
         progress = 0f
-        error = null
         scope.launch {
+            UpdateNotice.show(app, "جاري تحديث فرز", "تنزيل ${r.name}…", progress = 0f, ongoing = true)
+            var lastPct = -1
             val ok = withContext(Dispatchers.IO) {
-                runCatching { download(release!!.apkUrl, apk) { progress = it } }.isSuccess
+                runCatching {
+                    download(r.apkUrl, apk) { p ->
+                        progress = p
+                        val pct = (p * 100).toInt()
+                        if (pct != lastPct) {
+                            lastPct = pct
+                            UpdateNotice.show(app, "جاري تحديث فرز", "تنزيل ${r.name}… $pct%", p, ongoing = true)
+                        }
+                    }
+                }.isSuccess
             }
-            progress = -1f
-            if (ok) after(apk) else error = "تعذّر تنزيل التحديث"
+            if (!ok) {
+                stage = Stage.Failed
+                UpdateNotice.show(app, "تعذّر تحديث فرز", "ما قدر ينزّل التحديث. تأكد من النت.")
+                return@launch
+            }
+            stage = Stage.Installing
+            UpdateNotice.show(app, "جاري تحديث فرز", "تثبيت ${r.name}… التطبيق بيقفل ويرجع", -1f, ongoing = true)
+            val installed = withContext(Dispatchers.IO) { runCatching { installApk(app, apk) }.isSuccess }
+            if (!installed) {
+                stage = Stage.Failed
+                UpdateNotice.show(app, "تعذّر تحديث فرز", "ما قدر يثبّت التحديث.")
+            }
         }
+    }
+
+    fun proceed() {
+        if (!ctx.packageManager.canRequestPackageInstalls()) stage = Stage.NeedsPermission else startDownload()
+    }
+
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        proceed() // update either way; the notification is a bonus
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        resumes++
-        if (checked) return@LifecycleEventEffect
-        checked = true
+        // Back from the "install apps" setting: carry on by itself.
+        if (stage == Stage.NeedsPermission && ctx.packageManager.canRequestPackageInstalls()) {
+            startDownload()
+            return@LifecycleEventEffect
+        }
+        if (stage != null) return@LifecycleEventEffect
+        val now = System.currentTimeMillis()
+        if (now - lastCheck < CHECK_EVERY_MS) return@LifecycleEventEffect
+        lastCheck = now
         scope.launch {
             val latest = withContext(Dispatchers.IO) { fetchLatest() } ?: return@launch
-            if (latest.versionCode <= BuildConfig.VERSION_CODE) return@launch
+            if (latest.versionCode <= BuildConfig.VERSION_CODE || latest.versionCode == skipped) return@launch
             release = latest
-            if (ctx.packageManager.canRequestPackageInstalls() && canUpdateSilently(ctx)) {
-                downloadThen { readyApk = it }
-            } else {
-                askUser = true
-            }
-        }
-    }
-
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        readyApk?.let {
-            readyApk = null
-            runCatching { installApk(ctx, it) }
+            stage = Stage.Offer
         }
     }
 
     val r = release ?: return
-    if (!askUser) return
-    val needsPermission = resumes >= 0 && !ctx.packageManager.canRequestPackageInstalls()
+    val s = stage ?: return
+    val busy = s == Stage.Downloading || s == Stage.Installing
+
     AlertDialog(
-        onDismissRequest = { if (progress < 0) askUser = false },
-        title = { Text("تحديث جديد: ${r.name}") },
+        onDismissRequest = { if (!busy) stage = null },
+        title = {
+            Text(
+                when (s) {
+                    Stage.Offer -> "فيه تحديث جديد 🎉"
+                    Stage.NeedsPermission -> "خطوة وحدة قبل التحديث"
+                    Stage.Downloading -> "جاري التنزيل…"
+                    Stage.Installing -> "جاري التثبيت…"
+                    Stage.Failed -> "ما تم التحديث"
+                }
+            )
+        },
         text = {
             Column {
-                Text(
-                    if (needsPermission) {
-                        "عشان فرز يحدّث نفسه، اسمح له مرة وحدة بتثبيت التطبيقات، وارجع."
-                    } else {
-                        "بعد هذا التحديث، التحديثات الجاية تنزل لحالها بدون ما تسألك."
+                when (s) {
+                    Stage.Offer -> {
+                        Text("أنت على ${BuildConfig.VERSION_NAME}، والجديد ${r.name.removePrefix("فرز ")}.")
+                        if (r.notes.isNotBlank()) {
+                            Text(r.notes.lineSequence().first(), modifier = Modifier.padding(top = 8.dp))
+                        }
+                        Text("تحدّث الحين؟", modifier = Modifier.padding(top = 8.dp))
                     }
-                )
-                if (progress >= 0) {
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    Stage.NeedsPermission -> Text(
+                        "أندرويد يطلب تسمح لفرز يثبّت تحديثاته. فعّل \"السماح من هذا المصدر\" وارجع، والتحديث يكمل لحاله."
                     )
+                    Stage.Downloading -> {
+                        Text("${(progress * 100).toInt()}%")
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        )
+                    }
+                    Stage.Installing -> {
+                        Text("التطبيق بيقفل ويرجع على النسخة الجديدة. لو طلب أندرويد تأكيد، اضغط \"تحديث\".")
+                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+                    }
+                    Stage.Failed -> Text("صار خطأ أثناء التحديث. تأكد من النت وجرّب مرة ثانية.")
                 }
-                error?.let { Text(it, modifier = Modifier.padding(top = 8.dp)) }
             }
         },
         confirmButton = {
-            TextButton(
-                enabled = progress < 0,
-                onClick = {
-                    if (needsPermission) {
-                        ctx.startActivity(
-                            Intent(
-                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                Uri.parse("package:${ctx.packageName}"),
-                            )
-                        )
+            when (s) {
+                Stage.Offer, Stage.Failed -> TextButton(onClick = {
+                    UpdateNotice.cancel(app)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) !=
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                     } else {
-                        downloadThen {
-                            askUser = false
-                            runCatching { installApk(ctx, it) }
-                                .onFailure { e -> error = "تعذّر التثبيت: ${e.message}"; askUser = true }
-                        }
+                        proceed()
                     }
-                },
-            ) { Text(if (needsPermission) "السماح" else "تحديث") }
+                }) { Text(if (s == Stage.Failed) "حاول مرة ثانية" else "تحديث") }
+                Stage.NeedsPermission -> TextButton(onClick = {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))
+                    )
+                }) { Text("افتح الإعداد") }
+                else -> Unit
+            }
         },
         dismissButton = {
-            TextButton(enabled = progress < 0, onClick = { askUser = false }) { Text("بعدين") }
+            if (!busy) {
+                TextButton(onClick = {
+                    skipped = r.versionCode
+                    stage = null
+                }) { Text("بعدين") }
+            }
         },
     )
 }
