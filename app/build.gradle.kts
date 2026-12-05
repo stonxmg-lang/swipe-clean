@@ -14,6 +14,13 @@ android {
         targetSdk = 35
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
         versionName = "2." + (System.getenv("GITHUB_RUN_NUMBER") ?: "dev")
+        // The downloader ships native python/ffmpeg; 64-bit ARM only keeps the APK smaller.
+        ndk { abiFilters += listOf("arm64-v8a") }
+    }
+
+    packaging {
+        // python/ffmpeg/qjs must be extracted to disk so they can be executed.
+        jniLibs { useLegacyPackaging = true }
     }
 
     // One fixed key, so every build from GitHub can update the installed app.
@@ -55,4 +62,7 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-video:2.7.0")
     implementation("androidx.media3:media3-exoplayer:1.4.1")
+    // Downloader engine (yt-dlp + ffmpeg), from the Stown app
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
 }

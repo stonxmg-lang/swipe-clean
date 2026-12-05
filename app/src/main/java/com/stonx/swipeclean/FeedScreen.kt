@@ -107,6 +107,7 @@ fun FeedScreen(
     pager: PagerState,
     openTrash: () -> Unit,
     openCategories: () -> Unit,
+    openDownload: () -> Unit,
     backFromCategory: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -180,6 +181,18 @@ fun FeedScreen(
                                     onClick = {
                                         menuOpen = false
                                         openCategories()
+                                    },
+                                )
+                                HorizontalDivider(color = Color(0x22FFFFFF))
+                                DropdownMenuItem(
+                                    text = { Text("التنزيل") },
+                                    leadingIcon = { Icon(DownloadIcon, null) },
+                                    trailingIcon = {
+                                        if (Downloads.activeCount > 0) Badge { Text("${Downloads.activeCount}") }
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        openDownload()
                                     },
                                 )
                                 HorizontalDivider(color = Color(0x22FFFFFF))

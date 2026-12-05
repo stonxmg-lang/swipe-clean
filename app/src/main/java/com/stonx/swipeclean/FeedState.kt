@@ -97,6 +97,14 @@ class FeedState(private val repo: MediaRepo) {
     /** Back to everything, staying on the file that is on screen. */
     fun showAll() = openCategory(CategoryKey.All, currentItem?.path)
 
+    /** A file that just appeared (a finished download): next in the feed when on "All". */
+    fun addFile(path: String, isVideo: Boolean) {
+        if (all.any { it.path == path }) return
+        val item = MediaItem(-1, path, isVideo, System.currentTimeMillis())
+        all.add(0, item)
+        if (filter == CategoryKey.All || matches(item, filter)) items.add((current + 1).coerceAtMost(items.size), item)
+    }
+
     fun categoryOf(path: String): Category? = assigned[path]?.let { id -> customCategories.firstOrNull { it.id == id } }
 
     fun createCategory(name: String): Category? {

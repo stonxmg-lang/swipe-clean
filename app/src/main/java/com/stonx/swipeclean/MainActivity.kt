@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,11 @@ import coil.ImageLoaderFactory
 import coil.decode.VideoFrameDecoder
 
 class App : Application(), ImageLoaderFactory {
+    override fun onCreate() {
+        super.onCreate()
+        Downloads.initEngine(this) // unpacks the downloader in the background
+    }
+
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
             .components { add(VideoFrameDecoder.Factory()) }
@@ -49,28 +55,52 @@ class App : Application(), ImageLoaderFactory {
 }
 
 class MainActivity : ComponentActivity() {
+    /** A link shared to Farz, or a tap on a download notification: opens the download page. */
+    private val incoming = mutableStateOf<Incoming?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handle(intent)
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    Root()
+                    Root(incoming)
                 }
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent?) {
+        when (intent?.action) {
+            Intent.ACTION_SEND -> incoming.value = Incoming(intent.getStringExtra(Intent.EXTRA_TEXT))
+            ACTION_OPEN_DOWNLOADS -> incoming.value = Incoming(null)
+        }
+    }
+
+    companion object {
+        const val ACTION_OPEN_DOWNLOADS = "com.stonx.swipeclean.OPEN_DOWNLOADS"
+    }
 }
+
+/** Something that should open the download page; [text] may hold links to fill in. */
+class Incoming(val text: String?)
 
 private sealed interface Screen {
     data object Feed : Screen
     data object Trash : Screen
     data object Categories : Screen
     data class Grid(val key: CategoryKey) : Screen
+    data object Download : Screen
 }
 
 @Composable
-private fun Root() {
+private fun Root(incoming: androidx.compose.runtime.MutableState<Incoming?>) {
     val ctx = LocalContext.current
     var granted by remember { mutableStateOf(Environment.isExternalStorageManager()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -96,12 +126,37 @@ private fun Root() {
     val pager = rememberPagerState { state.items.size }
     var screen by remember { mutableStateOf<Screen>(Screen.Feed) }
     val back = { screen = if (screen is Screen.Grid) Screen.Categories else Screen.Feed }
+    var shared by remember { mutableStateOf<String?>(null) }
+
+    // A shared link or a download notification: go to the download page.
+    LaunchedEffect(incoming.value) {
+        incoming.value?.let {
+            shared = it.text
+            screen = Screen.Download
+            incoming.value = null
+        }
+    }
+    // Finished downloads show up in the feed (and the "التنزيلات" category) right away.
+    DisposableEffect(state) {
+        Downloads.onSaved = { path, isVideo -> state.addFile(path, isVideo) }
+        onDispose { Downloads.onSaved = null }
+    }
+    fun openFile(path: String) {
+        val ext = path.substringAfterLast('.').lowercase()
+        if (ext in setOf("mp3", "m4a", "opus", "ogg", "wav", "aac", "flac")) {
+            openExternally(ctx, path) // audio is not part of the feed
+        } else {
+            state.openCategory(CategoryKey.All, path)
+            screen = Screen.Feed
+        }
+    }
 
     when (val sc = screen) {
         Screen.Feed -> FeedScreen(
             state, pager,
             openTrash = { screen = Screen.Trash },
             openCategories = { screen = Screen.Categories },
+            openDownload = { shared = null; screen = Screen.Download },
             // Back from a category's feed: to that category's grid (the feed goes back to "All").
             backFromCategory = {
                 val key = state.filter
@@ -120,6 +175,10 @@ private fun Root() {
                 screen = Screen.Feed
             })
         }
+        Screen.Download -> {
+            BackHandler(onBack = back)
+            DownloadScreen(shared, onOpenFile = ::openFile)
+        }
         is Screen.Grid -> {
             BackHandler(onBack = back)
             CategoryGridScreen(state, sc.key) { path ->
@@ -128,6 +187,18 @@ private fun Root() {
             }
         }
     }
+}
+
+/** Opens a file (audio) in another app. */
+private fun openExternally(ctx: android.content.Context, path: String) {
+    val file = java.io.File(path)
+    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
+    val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "audio/*"
+    runCatching {
+        ctx.startActivity(
+            Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        )
+    }.onFailure { android.widget.Toast.makeText(ctx, "ما فيه تطبيق يشغّل الملف هذا", android.widget.Toast.LENGTH_SHORT).show() }
 }
 
 @Composable
