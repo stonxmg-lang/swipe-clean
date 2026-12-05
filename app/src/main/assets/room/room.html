@@ -1021,9 +1021,9 @@ function onCtl(m, p, c) {
   if (m.t === 'have') { p.busy = !!m.busy; p.late = !!m.late; p.mid = m.mid; p.have = decodeSet(m.have); p.pend = new Set(Array.isArray(m.pend) ? m.pend : []); pumpWants(); return; }
   if (m.t === 'nope') { p.have.delete(m.i); const f = inflight.get(m.i); if (f && f.from === p.id) inflight.delete(m.i); pumpWants(); return; }
   if (m.t === 'prep') { peerPrep = m.done ? null : { ...m, who: p.name }; return; }
-  if (m.t === 'unsend') {   // the author took their message back: it goes as if it was never sent
+  if (m.t === 'edit') {   // the author changed their message
     const id = cleanId(m.id), info = id && msgInfo.get(id), el = id && document.querySelector(`.chatlog div[data-mid="${id}"]`);
-    if (info && info.author === p.cid) { if (el) flyOut(el, document.dir === 'rtl' ? -1 : 1); forgetMsg(id); }
+    if (info && info.author === p.cid && el && el._tx && typeof m.text === 'string' && m.text.trim()) { el._tx.textContent = m.text.slice(0, 120); markEdited(el); keepShown(el); }
     return;
   }
   if ((m.t === 'react' || m.t === 'chat' || m.t === 'typing') && isMuted(p.cid)) { typers.delete(p.id); drawTyping(); return; }
@@ -1560,9 +1560,9 @@ function addChat(text, mine, who, priv, meta) {
   n.className = 'who'; n.textContent = (mine ? t('you') : who || t('guest')) + ':';
   d.append(n);
   if (meta) d.onclick = (e) => { e.stopPropagation(); if (d._held) { d._held = false; return; } startReply({ c: meta.c, n: meta.n, x: text }); };   // tap a message to answer it
-  if (meta && meta.id) { d.dataset.mid = meta.id; msgInfo.set(meta.id, { priv: !!priv, author: meta.c, to: meta.to || null }); holdToReact(d, meta.id); swipeAway(d, meta.id, mine); }
+  if (meta && meta.id) { d.dataset.mid = meta.id; msgInfo.set(meta.id, { priv: !!priv, author: meta.c, to: meta.to || null }); holdToReact(d, meta.id); swipeAway(d, meta.id); }
   if (priv) { const a = document.createElement('span'); a.className = 'at'; a.textContent = '@'; d.append(a); }   // a private message, just for the people mentioned
-  d.append(document.createTextNode(text));
+  d._tx = document.createTextNode(text); d.append(d._tx);
   const log = $('chatlog'); log.insertBefore(d, $('typing'));
   while (log.children.length > 6) log.firstChild.remove();
   keepShown(d);
@@ -1580,13 +1580,13 @@ const msgReacts = new Map();   // message id -> Map(cid -> { e, n })
 const msgInfo = new Map();     // message id -> { priv, author, to }
 const newMsgId = () => cid.slice(0, 6) + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const cleanId = (x) => (typeof x === 'string' && /^[a-z0-9]{6,40}$/i.test(x) ? x : null);
-// ---- swipe a message sideways to take it away: mine disappear for everyone (as if never sent), others' only for me
+// ---- swipe a message sideways to take it away, from my screen only
 function flyOut(d, dir) {
   d.classList.add('gone'); d.style.transform = `translateX(${dir * 120}%)`; d.style.opacity = '0';
   clearTimeout(d._fade); clearTimeout(d._gone); setTimeout(() => d.remove(), 230);
 }
 function forgetMsg(id) { msgReacts.delete(id); msgInfo.delete(id); }
-function swipeAway(d, id, mine) {
+function swipeAway(d, id) {
   let x0 = 0, y0 = 0, dx = 0, on = false, sliding = false;
   d.addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; dx = 0; on = true; sliding = false; });
   d.addEventListener('pointermove', (e) => {
@@ -1601,7 +1601,6 @@ function swipeAway(d, id, mine) {
     d._held = true;   // not a tap: don't open "reply"
     if (Math.abs(dx) > 70) {
       flyOut(d, Math.sign(dx)); forgetMsg(id);
-      if (mine) send({ t: 'unsend', id });
     } else { d.style.transition = 'transform .18s, opacity .18s'; d.style.transform = ''; d.style.opacity = ''; setTimeout(() => { d.style.transition = ''; }, 200); }
   };
   d.addEventListener('pointerup', end); d.addEventListener('pointercancel', end);
@@ -1609,7 +1608,9 @@ function swipeAway(d, id, mine) {
 function holdToReact(d, id) {
   let tm = null, x0 = 0, y0 = 0;
   const stop = () => { clearTimeout(tm); tm = null; };
-  const fire = () => { stop(); if ($('mpick')._id === id) return; d._held = true; openMsgPick(d, id); try { navigator.vibrate && navigator.vibrate(25); } catch (er) {} };
+  const fire = () => { stop(); if ($('mpick')._id === id) return; d._held = true;
+    if ((msgInfo.get(id) || {}).author === cid) return startEdit(d, id);   // my own message: hold to edit it
+    openMsgPick(d, id); try { navigator.vibrate && navigator.vibrate(25); } catch (er) {} };
   d.addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; stop(); tm = setTimeout(fire, 420); });
   d.addEventListener('pointermove', (e) => { if (tm && Math.hypot(e.clientX - x0, e.clientY - y0) > 12) stop(); });
   ['pointerup', 'pointerleave'].forEach((ev) => d.addEventListener(ev, stop));
@@ -1766,6 +1767,14 @@ $('chatbar').onsubmit = (e) => {
   e.preventDefault();
   const msg = $('chatIn').value.trim().slice(0, 120); if (!msg) return;
   if (isMuted(cid)) { muteClose(); return toast(t('mutedNow')); }
+  if (editing) {   // send the change to whoever got the message
+    const { id, d } = editing; editing = null;
+    if (d._tx) d._tx.textContent = msg; markEdited(d); keepShown(d);
+    const info = msgInfo.get(id) || {};
+    if (info.to) live().filter((p) => info.to.includes(p.cid)).forEach((p) => sendTo(p, { t: 'edit', id, text: msg }));
+    else send({ t: 'edit', id, text: msg });
+    $('chatIn').value = ''; drawReply(); typingOff(); return;
+  }
   const re = replyTo ? { c: replyTo.c, n: replyTo.n, x: replyTo.x.slice(0, 60) } : undefined;
   const id = newMsgId(), mineMeta = { c: cid, n: store.get('wr_name') || t('guest'), re, id };
   if (picked.size) {
@@ -1781,10 +1790,29 @@ $('chatbar').onsubmit = (e) => {
 const picked = new Map();   // cid -> name
 let atFrom = -1, atList = [], atHi = 0;
 let replyTo = null;   // { c, n, x } — the message being answered
+let editing = null;   // { id, d } — my message being edited
+function startEdit(d, id) {
+  editing = { id, d }; replyTo = null;
+  $('chatIn').value = d._tx ? d._tx.textContent : ''; drawReply(); keepShown(d, 120000);
+  const el = $('chatIn'); el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
+  try { navigator.vibrate && navigator.vibrate(25); } catch (er) {}
+}
+function markEdited(d) {
+  if (d.querySelector('.ed')) return;
+  const e = document.createElement('span'); e.className = 'ed'; e.textContent = ' · ' + t('edited');
+  e.style.cssText = 'opacity:.55;font-size:11px;font-weight:600'; d.append(e);
+}
 const cleanRe = (r) => (r && typeof r === 'object' && typeof r.x === 'string' ? { c: String(r.c || ''), n: String(r.n || '').slice(0, 24), x: r.x.slice(0, 60) } : null);
 function syncAbove() { const h = $('above').offsetHeight; document.body.style.setProperty('--ab', (h ? h + 8 : 0) + 'px'); }
 function drawReply() {
   const el = $('rq');
+  if (editing) {
+    const tx = document.createElement('span'), b = document.createElement('b'), x = document.createElement('span');
+    tx.className = 'tx'; b.textContent = '✏️ ' + t('editing'); tx.append(b, document.createTextNode(editing.d._tx ? editing.d._tx.textContent : ''));
+    x.className = 'x'; x.textContent = '✕'; x.onpointerdown = (e) => e.preventDefault();
+    x.onclick = (e) => { e.stopPropagation(); const d = editing.d; editing = null; $('chatIn').value = ''; keepShown(d, 4000); drawReply(); };
+    el.replaceChildren(tx, x); el.classList.add('show'); return syncAbove();
+  }
   if (!replyTo) { el.classList.remove('show'); el.replaceChildren(); return syncAbove(); }
   const tx = document.createElement('span'), b = document.createElement('b'), x = document.createElement('span');
   tx.className = 'tx'; b.textContent = t('replyTo', { n: replyTo.c === cid ? t('you') : shown(replyTo.c, replyTo.n) }); tx.append(b, document.createTextNode(replyTo.x));
@@ -1792,6 +1820,7 @@ function drawReply() {
   el.replaceChildren(tx, x); el.classList.add('show'); syncAbove();
 }
 function startReply(q) {
+  if (editing) { editing = null; $('chatIn').value = ''; }
   if (isMuted(cid)) return toast(t('mutedNow'));
   replyTo = q; $('tray').classList.remove('show'); $('chatbar').classList.add('show'); drawReply(); $('chatIn').focus();
 }
