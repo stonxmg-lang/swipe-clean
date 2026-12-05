@@ -1,6 +1,7 @@
 package com.stonx.swipeclean.room
 
 import android.annotation.SuppressLint
+import android.content.pm.ActivityInfo
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -395,6 +396,7 @@ private fun Pill(label: String, bg: Color, modifier: Modifier, onClick: () -> Un
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun RoomWeb(url: String, onClose: () -> Unit) {
+    val activity = LocalContext.current as? android.app.Activity
     var web by remember { mutableStateOf<WebView?>(null) }
     var fullView by remember { mutableStateOf<View?>(null) }
     var fullCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
@@ -411,7 +413,12 @@ private fun RoomWeb(url: String, onClose: () -> Unit) {
             else -> onClose()
         }
     }
-    DisposableEffect(Unit) { onDispose { web?.destroy() } }
+    DisposableEffect(Unit) {
+        onDispose {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            web?.destroy()
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
@@ -429,10 +436,15 @@ private fun RoomWeb(url: String, onClose: () -> Unit) {
                             pending = cb
                             return runCatching { pick.launch(params.createIntent()); true }.getOrElse { pending = null; false }
                         }
+                        // Inside Farz the page can't turn the screen itself, so full screen = landscape here.
                         override fun onShowCustomView(view: View, callback: CustomViewCallback) {
                             fullView = view; fullCallback = callback
+                            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                         }
-                        override fun onHideCustomView() { fullView = null; fullCallback = null }
+                        override fun onHideCustomView() {
+                            fullView = null; fullCallback = null
+                            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                        }
                     }
                     loadUrl(url)
                     web = this

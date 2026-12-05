@@ -1354,8 +1354,10 @@ $('muteBtn').onclick = () => { $('soundBtn').classList.remove('show'); muted = !
 $('vol').oninput = (e) => { volume = +e.target.value; muted = volume === 0; applyVolume(); };
 $('fsBtn').onclick = () => {
   const d = document.documentElement, v = vids[active];
-  if (document.fullscreenElement) document.exitFullscreen();
-  else if (d.requestFullscreen) d.requestFullscreen().catch(() => v.webkitEnterFullscreen && v.webkitEnterFullscreen());
+  if (document.fullscreenElement) { try { screen.orientation.unlock(); } catch (e) {} document.exitFullscreen(); }
+  // full screen means landscape: turn the picture sideways (phones that allow it)
+  else if (d.requestFullscreen) d.requestFullscreen().then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}))
+    .catch(() => v.webkitEnterFullscreen && v.webkitEnterFullscreen());
   else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
 };
 // regular members get a plain share button up top; the owner (or stand-in) gets the settings menu
@@ -1548,9 +1550,10 @@ function addChat(text, mine, who, priv, meta) {
   keepShown(d);
   if (meta && meta.id) drawMsgReacts(meta.id);
 }
-// a message fades after 30s; a new reaction (or holding it) brings it back for another 30s so everyone sees it
+// a message fades after 30s; each new reaction adds 10s to the time it has left
+function bumpShown(d, extra = 10000) { keepShown(d, Math.max(0, (d._until || 0) - Date.now()) + extra); }
 function keepShown(d, ms = 30000) {
-  clearTimeout(d._fade); clearTimeout(d._gone); d.style.opacity = '';
+  clearTimeout(d._fade); clearTimeout(d._gone); d.style.opacity = ''; d._until = Date.now() + ms;
   d._fade = setTimeout(() => { if (d.classList.contains('held')) return keepShown(d, 3000); d.style.opacity = '0'; d._gone = setTimeout(() => d.remove(), 800); }, ms);
 }
 // ---- reactions on messages: press and hold a message (like WhatsApp), pick one of the room's emojis; the same one
@@ -1620,10 +1623,10 @@ function drawMsgReacts(id, bump) {
   row.replaceChildren(...[...by].map(([e, who]) => {
     const b = document.createElement('b'); b.textContent = e + (who.length > 1 ? ' ' + who.length : '');
     if (who.some(([c]) => c === cid)) b.className = 'mine';
-    b.onclick = (ev) => { ev.stopPropagation(); keepShown(d); toast(e + ' ' + (namesHidden() ? who.length : who.map(([c, n]) => (c === cid ? t('you') : shown(c, n))).join('، '))); };
+    b.onclick = (ev) => { ev.stopPropagation(); bumpShown(d); toast(e + ' ' + (namesHidden() ? who.length : who.map(([c, n]) => (c === cid ? t('you') : shown(c, n))).join('، '))); };
     return b;
   }));
-  if (bump && !d.classList.contains('held')) keepShown(d);
+  if (bump && !d.classList.contains('held')) bumpShown(d);
 }
 const editBtn = document.createElement('button'), emojiIn = document.createElement('input');
 editBtn.type = 'button'; editBtn.className = 'edit'; editBtn.setAttribute('aria-label', t('aEdit'));
