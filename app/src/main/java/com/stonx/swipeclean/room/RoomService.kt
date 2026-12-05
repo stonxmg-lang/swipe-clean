@@ -123,7 +123,7 @@ class RoomService : Service() {
         val key = (1..24).map { alphabet[rnd.nextInt(alphabet.length)] }.joinToString("")
         val cap = Room.capacity(this)
         val srv = (3000..3020).firstNotNullOfOrNull { p ->
-            runCatching { RoomServer(applicationContext, p, id, key, cap).also { it.start(0, false) } }.getOrNull()
+            runCatching { RoomServer(applicationContext, p, id, key, cap, onClosed = { main.post { if (server != null) shutdown() } }).also { it.start(0, false) } }.getOrNull()
         }
         if (srv == null) {
             main.post { Room.link = LinkState.Failed("ما قدرت أشغّل السيرفر") }
@@ -243,7 +243,10 @@ class RoomService : Service() {
         t?.destroy()
         val s = server
         server = null
-        thread { s?.stop() } // also deletes the movie
+        thread {
+            // the same goodbye as closing from inside: everyone sees "the cinema is closed"
+            s?.let { runCatching { it.sayClosed() }; Thread.sleep(800); it.stop() } // stop() also deletes the movie
+        }
         wake?.takeIf { it.isHeld }?.release()
         wifi?.takeIf { it.isHeld }?.release()
         main.post {

@@ -26,6 +26,8 @@ class RoomServer(
     val roomId: String,
     private val ownerKey: String,
     private val maxPeople: Int,
+    /** The owner closed the cinema from inside the room. */
+    private val onClosed: () -> Unit = {},
 ) : NanoWSD("0.0.0.0", port) {
     val movies = Movies(ctx, File(ctx.filesDir, "room-movies"))
     /** The movie picked in Farz before starting. */
@@ -127,6 +129,12 @@ class RoomServer(
         }
     }
 
+    /** Tells every open page the cinema is closed (they show it and stop). */
+    fun sayClosed() {
+        val bye = JSONObject().put("t", "closed")
+        all.toList().forEach { it.tx(bye) }
+    }
+
     override fun openWebSocket(handshake: IHTTPSession): WebSocket = Peer(handshake)
 
     override fun start(timeout: Int, daemon: Boolean) {
@@ -179,7 +187,7 @@ class RoomServer(
             val name = JSONObject.quote(s.parameters["n"]?.firstOrNull().orEmpty().take(24))
             val id = JSONObject.quote(roomId)
             val html = "<!doctype html><meta charset=utf-8><script>try{localStorage.setItem('wr_name',$name);" +
-                "localStorage.setItem('wr2_own_'+$id,'1');sessionStorage.setItem('wr_autojoin','1')}catch(e){}" +
+                "localStorage.setItem('wr2_own_'+$id,'1');localStorage.setItem('farz_k_'+$id,${JSONObject.quote(ownerKey)});sessionStorage.setItem('wr_autojoin','1')}catch(e){}" +
                 "location.replace('/r/'+$id)</script>"
             return newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html).apply { addHeader("Cache-Control", "no-store") }
         }
@@ -212,6 +220,14 @@ class RoomServer(
         val len = s.headers["content-length"]?.toLongOrNull() ?: 0L
 
         if (s.uri == "/api/health") return json(200, JSONObject().put("ok", true))
+        // POST /api/close?k=<owner key>: everyone out, then the whole cinema stops
+        if (s.uri == "/api/close") {
+            Movies.drain(s.inputStream, len)
+            if (q("k") != ownerKey) return json(403, JSONObject().put("error", "forbidden"))
+            sayClosed()
+            Thread { Thread.sleep(1500); onClosed() }.start()
+            return json(200, JSONObject().put("ok", true))
+        }
         if (s.uri == "/api/public") { Movies.drain(s.inputStream, len); return json(200, JSONObject().put("url", publicUrl ?: JSONObject.NULL)) }
 
         // GET /api/room/<id>/movie: the movie picked in Farz, which the owner's page puts on screen

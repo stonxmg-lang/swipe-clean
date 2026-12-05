@@ -265,7 +265,7 @@
   <div class="sec" data-i18n="movie">الفيلم</div>
   <button class="mi" id="recapBtn"><b>📸</b><span data-i18n="recapS">ملخص السهرة</span></button>
   <button class="mi" id="pickBtn"><b>🎬</b><span data-i18n="pickS">اختار فيلم من جهازي</span></button>
-  <button class="mi dan" id="deleteBtn"><b>🗑️</b><span data-i18n="delS">امسح الفيلم</span></button>
+  <button class="mi dan" id="deleteBtn"><b>⏻</b><span data-i18n="delS">قفل السينما</span></button>
   <p class="hint" data-i18n="hintS"></p>
 </div>
 <input type="file" id="file" accept="video/*,.mkv" hidden>
@@ -1383,10 +1383,22 @@ $('pickBtn').onclick = () => {
 };
 $('file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) pickMovie(f, !!$('file').dataset.resume); };
 $('deleteBtn').onclick = async () => {
-  if (!canManage()) return toast(t('onlyMgr'));
-  if (!room.movie || !confirm(t('delAsk'))) return;
-  const dm = room.movie.id; act('delete'); srvDelete(dm); $('menu').classList.remove('show');
+  // Farz: closes the whole cinema. Everyone is sent out, the link stops, the movie is cleared, as if it never opened.
+  let k = null; try { k = localStorage.getItem('farz_k_' + roomId); } catch (e) {}
+  if (!k) return toast(t('onlyOwner'));
+  if (!confirm(t('delAsk'))) return;
+  $('menu').classList.remove('show');
+  try { await fetch('/api/close?k=' + encodeURIComponent(k), { method: 'POST' }); } catch (e) {}
 };
+// the server says the cinema is closed: stop everything and show it
+addEventListener('farz-closed', () => {
+  stopped = true;
+  vids.forEach((v) => { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} });
+  try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
+  showFatal(t('closedT'), t('closedP'));
+  kill(peer); peers.clear();
+  try { refreshConn(); } catch (e) {}
+});
 $('shareBtn').onclick = async () => {
   $('menu').classList.remove('show');
   // Farz: the owner is on the phone itself (localhost); friends need the public link
