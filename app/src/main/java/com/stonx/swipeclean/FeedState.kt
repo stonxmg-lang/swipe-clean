@@ -132,7 +132,7 @@ class FeedState(private val repo: MediaRepo) {
         trash.addAll(failed)
         deleted.removeAll { it in gone }
         restorable = deleted.size
-        if (gone.map { notes.remove(it.originalPath) != null }.any { it }) saveNotes()
+        // Comments are kept: they stay searchable even after the file is gone.
         message = if (failed.isEmpty()) "تم حذف ${gone.size} ملف نهائيًا من الجهاز"
         else "انحذف ${gone.size}، وتعذّر حذف ${failed.size} (باقية في السلة)"
     }

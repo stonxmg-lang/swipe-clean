@@ -53,7 +53,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.widget.Toast
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import coil.decode.VideoFrameDecoder
+import coil.request.ImageRequest
+import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -63,6 +70,20 @@ private val searchTimeFmt = SimpleDateFormat("d MMM yyyy", Locale("ar"))
 private val Hit = Color(0xFFFE2C55)
 
 private data class Found(val path: String, val note: Note, val score: Int, val marks: Set<Int>)
+
+/** Where a commented file is now. */
+private sealed interface Place {
+    data class InFeed(val index: Int) : Place
+    data class InTrash(val entry: TrashEntry) : Place
+    data object Gone : Place
+}
+
+private fun FeedState.placeOf(path: String): Place {
+    val i = items.indexOfFirst { it.path == path }
+    if (i >= 0) return Place.InFeed(i)
+    trash.firstOrNull { it.originalPath == path }?.let { return Place.InTrash(it) }
+    return Place.Gone
+}
 
 /** Same letter whatever its form: أ/إ/آ → ا, ة → ه, ى → ي, no tashkeel or tatweel, lower case. */
 private fun fold(c: Char): Char? = when (c) {
@@ -137,6 +158,8 @@ fun BoxScope.CommentSearch(state: FeedState, visible: Boolean, onClose: () -> Un
     if (visible) BackHandler(onBack = onClose)
     AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.matchParentSize()) {
         var query by remember { mutableStateOf("") }
+        val ctx = LocalContext.current
+        val scope = rememberCoroutineScope()
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { focus.requestFocus() }
 
@@ -202,13 +225,22 @@ fun BoxScope.CommentSearch(state: FeedState, visible: Boolean, onClose: () -> Un
                 results.isEmpty() -> Empty("ما لقيت شي", "جرّب حروف أقل أو كلمة ثانية")
                 else -> LazyColumn(contentPadding = PaddingValues(vertical = 4.dp)) {
                     items(results, key = { it.path + it.note.at }) { r ->
-                        ResultRow(r) {
-                            val i = state.items.indexOfFirst { it.path == r.path }
-                            if (i >= 0) {
-                                state.scrollTo = i
-                                onClose()
-                            } else {
-                                state.message = "الملف هذا مو موجود في الجهاز"
+                        val place = state.placeOf(r.path)
+                        ResultRow(r, place) {
+                            when (place) {
+                                is Place.InFeed -> {
+                                    state.scrollTo = place.index
+                                    onClose()
+                                }
+                                is Place.InTrash -> scope.launch {
+                                    // Bring it back from the trash, right where the feed is.
+                                    state.restoreFromTrash(place.entry)
+                                    Toast.makeText(ctx, "رجّعته من السلة", Toast.LENGTH_SHORT).show()
+                                    onClose()
+                                }
+                                Place.Gone -> Toast.makeText(
+                                    ctx, "الملف هذا انحذف نهائيًا، بس تعليقه محفوظ", Toast.LENGTH_LONG,
+                                ).show()
                             }
                         }
                     }
@@ -228,19 +260,35 @@ private fun Empty(title: String, hint: String) {
 }
 
 @Composable
-private fun ResultRow(r: Found, onClick: () -> Unit) {
+private fun ResultRow(r: Found, place: Place, onClick: () -> Unit) {
+    val thumb = when (place) {
+        is Place.InFeed -> File(r.path)
+        is Place.InTrash -> File(place.entry.trashPath)
+        Place.Gone -> null
+    }
+    val video = (place as? Place.InTrash)?.entry?.isVideo ?: isVideoPath(r.path)
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A2A2E))) {
-            AsyncImage(
-                model = File(r.path),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (isVideoPath(r.path)) {
+            if (thumb != null) {
+                AsyncImage(
+                    model = ImageRequest.Builder(LocalContext.current)
+                        .data(thumb)
+                        .apply { if (video) decoderFactory(VideoFrameDecoder.Factory()) }
+                        .build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    Icons.Filled.Delete, null, tint = Color(0x66FFFFFF),
+                    modifier = Modifier.align(Alignment.Center).size(26.dp),
+                )
+            }
+            if (thumb != null && video) {
                 Icon(
                     Icons.Filled.PlayArrow, null, tint = Color.White,
                     modifier = Modifier.align(Alignment.Center).size(22.dp),
@@ -256,6 +304,11 @@ private fun ResultRow(r: Found, onClick: () -> Unit) {
                 searchTimeFmt.format(Date(r.note.at)) + " · 📁 " + (File(r.path).parentFile?.name ?: ""),
                 color = Color.Gray, fontSize = 12.sp, maxLines = 1,
             )
+            when (place) {
+                is Place.InTrash -> Text("في السلة · اضغط لاسترجاعه", color = Color(0xFFFFB74D), fontSize = 12.sp)
+                Place.Gone -> Text("انحذف نهائيًا", color = Color(0xFFE57373), fontSize = 12.sp)
+                else -> Unit
+            }
         }
     }
 }
