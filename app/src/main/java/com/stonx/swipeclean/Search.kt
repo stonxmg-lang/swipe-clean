@@ -154,7 +154,13 @@ private fun highlighted(text: String, marks: Set<Int>): AnnotatedString = buildA
  * Tapping a result jumps the feed to that photo or video.
  */
 @Composable
-fun BoxScope.CommentSearch(state: FeedState, visible: Boolean, onClose: () -> Unit) {
+fun BoxScope.CommentSearch(
+    state: FeedState,
+    visible: Boolean,
+    within: CategoryKey? = null,          // only comments on files of this category
+    onOpen: ((String) -> Unit)? = null,   // open a file; default: jump in the feed
+    onClose: () -> Unit,
+) {
     if (visible) BackHandler(onBack = onClose)
     AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.matchParentSize()) {
         var query by remember { mutableStateOf("") }
@@ -163,7 +169,9 @@ fun BoxScope.CommentSearch(state: FeedState, visible: Boolean, onClose: () -> Un
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { focus.requestFocus() }
 
-        val all = state.notes.flatMap { (path, list) -> list.map { path to it } }
+        val allowed = remember(within) { within?.let { k -> state.itemsOf(k).map { it.path }.toSet() } }
+        val all = state.notes.filterKeys { allowed == null || it in allowed }
+            .flatMap { (path, list) -> list.map { path to it } }
         val results = all.mapNotNull { (path, note) ->
             match(note.text, query)?.let { (score, marks) -> Found(path, note, score, marks) }
         }.sortedWith(
@@ -196,7 +204,7 @@ fun BoxScope.CommentSearch(state: FeedState, visible: Boolean, onClose: () -> Un
                         ) {
                             Icon(Icons.Filled.Search, null, tint = Color.Gray, modifier = Modifier.size(20.dp))
                             Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                                if (query.isEmpty()) Text("ابحث في التعليقات…", color = Color.Gray, fontSize = 16.sp)
+                                if (query.isEmpty()) Text(within?.let { "ابحث في تعليقات ${it.title}…" } ?: "ابحث في التعليقات…", color = Color.Gray, fontSize = 16.sp)
                                 inner()
                             }
                             if (query.isNotEmpty()) {
@@ -229,8 +237,8 @@ fun BoxScope.CommentSearch(state: FeedState, visible: Boolean, onClose: () -> Un
                         ResultRow(r, place) {
                             when (place) {
                                 is Place.InFeed -> {
-                                    state.scrollTo = place.index
                                     onClose()
+                                    if (onOpen != null) onOpen(r.path) else state.scrollTo = place.index
                                 }
                                 is Place.InTrash -> scope.launch {
                                     // Bring it back from the trash, right where the feed is.

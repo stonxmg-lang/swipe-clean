@@ -78,6 +78,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.material.icons.filled.Search
 import coil.compose.AsyncImage
 import java.io.File
 
@@ -114,16 +120,22 @@ private val countFmt = java.text.NumberFormat.getIntegerInstance(java.util.Local
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun CategoriesScreen(state: FeedState, onBack: () -> Unit, open: (CategoryKey) -> Unit) {
+fun CategoriesScreen(state: FeedState, open: (CategoryKey) -> Unit, openFile: (String) -> Unit) {
     var creating by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Category?>(null) }
     var deleting by remember { mutableStateOf<Category?>(null) }
     val keys = CategoryKey.builtIn + state.customCategories.map { CategoryKey.Custom(it) }
+    val (cols, setCols) = rememberColumns("category_columns", 3)
+    var searching by remember { mutableStateOf(false) }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(PageBg).safeDrawingPadding()) {
-        BigHeader("الفئات", onBack)
+        BigHeader("الفئات") {
+            RoundButton({ searching = true }) { Icon(Icons.Filled.Search, "بحث في التعليقات", tint = Color.White) }
+            GridSizeButton(cols, setCols)
+        }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
+            columns = GridCells.Fixed(cols),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -192,6 +204,8 @@ fun CategoriesScreen(state: FeedState, onBack: () -> Unit, open: (CategoryKey) -
             }
         }
     }
+    CommentSearch(state, visible = searching, onOpen = openFile) { searching = false }
+    }
 
     if (creating) NameDialog("فئة جديدة", "", onDismiss = { creating = false }) {
         state.createCategory(it)
@@ -221,7 +235,7 @@ fun CategoriesScreen(state: FeedState, onBack: () -> Unit, open: (CategoryKey) -
 
 /** Big title on the start side, round buttons on the end side, like the gallery. */
 @Composable
-private fun BigHeader(title: String, onBack: () -> Unit, subtitle: String? = null, actions: @Composable () -> Unit = {}) {
+private fun BigHeader(title: String, subtitle: String? = null, actions: @Composable () -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -232,7 +246,6 @@ private fun BigHeader(title: String, onBack: () -> Unit, subtitle: String? = nul
             subtitle?.let { Text(it, color = Color.Gray, fontSize = 14.sp) }
         }
         actions()
-        RoundButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Color.White) }
     }
 }
 
@@ -244,57 +257,87 @@ private fun RoundButton(onClick: () -> Unit, content: @Composable () -> Unit) {
     ) { content() }
 }
 
-// ---------- one category as a grid ----------
+// ---------- grid size ----------
 
 private const val PREFS = "farz"
-private const val GRID_COLS = "grid_columns"
+
+/** Columns per row: 3 to 5 on a phone, up to 7 on a tablet-sized screen. Remembered per page. */
+@Composable
+private fun rememberColumns(prefKey: String, default: Int): Pair<Int, (Int) -> Unit> {
+    val ctx = LocalContext.current
+    val max = if (LocalConfiguration.current.screenWidthDp >= 600) 7 else 5
+    val prefs = remember { ctx.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE) }
+    var cols by remember { mutableStateOf(prefs.getInt(prefKey, default).coerceIn(3, max)) }
+    return cols to { n: Int ->
+        cols = n.coerceIn(3, max)
+        prefs.edit().putInt(prefKey, cols).apply()
+    }
+}
+
+/** n small squares in a row: the icon for "n per row". */
+@Composable
+private fun RowIcon(n: Int, tint: Color) {
+    Canvas(Modifier.size(width = 26.dp, height = 14.dp)) {
+        val gap = 2.dp.toPx()
+        val w = (size.width - gap * (n - 1)) / n
+        repeat(n) { i ->
+            drawRoundRect(tint, topLeft = Offset(i * (w + gap), (size.height - w).coerceAtLeast(0f) / 2),
+                size = Size(w, w.coerceAtMost(size.height)), cornerRadius = CornerRadius(1.5.dp.toPx()))
+        }
+    }
+}
+
+/** Round grid button with the per-row choices, each with its own grid icon. */
+@Composable
+private fun GridSizeButton(cols: Int, setCols: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val max = if (LocalConfiguration.current.screenWidthDp >= 600) 7 else 5
+    Box {
+        RoundButton({ open = true }) { Icon(CategoryIcon, "حجم الشبكة", tint = Color.White, modifier = Modifier.size(22.dp)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Text("في الصف الواحد", color = Color.Gray, fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            (3..max).forEach { n ->
+                DropdownMenuItem(
+                    text = { Text("$n") },
+                    leadingIcon = { RowIcon(n, if (n == cols) Accent else Color.Gray) },
+                    trailingIcon = { if (n == cols) Icon(Icons.Filled.Check, null, tint = Accent) },
+                    onClick = { setCols(n); open = false },
+                )
+            }
+        }
+    }
+}
+
+// ---------- one category as a grid ----------
 
 /**
- * The category's files as a grid: 5 per row by default, 3 to 6 with the size button
+ * The category's files as a grid: 4 per row by default, changed with the grid button
  * or by pinching. The choice is remembered.
  */
 @Composable
-fun CategoryGridScreen(state: FeedState, key: CategoryKey, onBack: () -> Unit, openFile: (String) -> Unit) {
-    val ctx = LocalContext.current
-    val prefs = remember { ctx.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE) }
-    var cols by remember { mutableStateOf(prefs.getInt(GRID_COLS, 5).coerceIn(3, 6)) }
-    var sizeMenu by remember { mutableStateOf(false) }
-    fun setCols(n: Int) {
-        cols = n.coerceIn(3, 6)
-        prefs.edit().putInt(GRID_COLS, cols).apply()
-    }
+fun CategoryGridScreen(state: FeedState, key: CategoryKey, openFile: (String) -> Unit) {
+    val (cols, setCols) = rememberColumns("grid_columns_v2", 4)
+    var searching by remember { mutableStateOf(false) }
     val files = state.itemsOf(key)
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(PageBg).safeDrawingPadding()) {
-        BigHeader(key.title, onBack, subtitle = "${countFmt.format(files.size)} ملف") {
-            Box {
-                RoundButton({ sizeMenu = true }) { Icon(CategoryIcon, "حجم الشبكة", tint = Color.White) }
-                DropdownMenu(expanded = sizeMenu, onDismissRequest = { sizeMenu = false }) {
-                    Text("في الصف الواحد", color = Color.Gray, fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                    (3..6).forEach { n ->
-                        DropdownMenuItem(
-                            text = { Text("$n") },
-                            trailingIcon = { if (n == cols) Icon(Icons.Filled.Check, null, tint = Accent) },
-                            onClick = { setCols(n); sizeMenu = false },
-                        )
-                    }
-                }
-            }
+        BigHeader(key.title, subtitle = "${countFmt.format(files.size)} ملف") {
+            RoundButton({ searching = true }) { Icon(Icons.Filled.Search, "بحث في تعليقات الفئة", tint = Color.White) }
+            GridSizeButton(cols, setCols)
         }
         if (files.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(top = 96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(CategoryIcon, null, tint = Color(0x33FFFFFF), modifier = Modifier.size(52.dp))
                 Text(emptyHint(key), color = Color.Gray, modifier = Modifier.padding(24.dp))
             }
-            return@Column
-        }
-        LazyVerticalGrid(
+        } else LazyVerticalGrid(
             columns = GridCells.Fixed(cols),
             contentPadding = PaddingValues(2.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.pointerInput(Unit) {
+            modifier = Modifier.pointerInput(cols) {
                 // Two fingers: pinch out for bigger tiles (fewer per row), in for smaller.
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
@@ -326,6 +369,8 @@ fun CategoryGridScreen(state: FeedState, key: CategoryKey, onBack: () -> Unit, o
                 }
             }
         }
+    }
+    CommentSearch(state, visible = searching, within = key, onOpen = openFile) { searching = false }
     }
 }
 

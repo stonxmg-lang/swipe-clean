@@ -115,11 +115,14 @@ private fun Root() {
         }
         Screen.Categories -> {
             BackHandler(onBack = back)
-            CategoriesScreen(state, onBack = back, open = { screen = Screen.Grid(it) })
+            CategoriesScreen(state, open = { screen = Screen.Grid(it) }, openFile = { path ->
+                state.openCategory(CategoryKey.All, path)
+                screen = Screen.Feed
+            })
         }
         is Screen.Grid -> {
             BackHandler(onBack = back)
-            CategoryGridScreen(state, sc.key, onBack = back) { path ->
+            CategoryGridScreen(state, sc.key) { path ->
                 state.openCategory(sc.key, path)
                 screen = Screen.Feed
             }
