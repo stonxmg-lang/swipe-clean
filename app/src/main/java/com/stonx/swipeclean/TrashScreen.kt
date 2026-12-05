@@ -46,6 +46,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.decode.VideoFrameDecoder
+import coil.request.ImageRequest
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -97,7 +99,10 @@ fun TrashScreen(state: FeedState, onBack: () -> Unit) {
                             .clickable { toRestore = e }
                     ) {
                         AsyncImage(
-                            model = File(e.trashPath),
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(File(e.trashPath))
+                                .apply { if (e.isVideo) decoderFactory(VideoFrameDecoder.Factory()) }
+                                .build(),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),

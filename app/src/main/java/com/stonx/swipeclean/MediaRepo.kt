@@ -28,6 +28,9 @@ data class TrashEntry(
 )
 
 /** All file work: reading the gallery, moving to / from the app's trash, and permanent delete. */
+/** Trashed files carry this extension so Android never indexes them as photos or videos. */
+private const val TRASH_EXT = ".farztrash"
+
 class MediaRepo(private val ctx: Context) {
 
     private val trashDir = File(Environment.getExternalStorageDirectory(), ".FarzTrash")
@@ -119,19 +122,87 @@ class MediaRepo(private val ctx: Context) {
         trashIndex.writeText(arr.toString())
     }
 
-    /** Moves the file into the hidden trash folder. Returns null if it could not be moved. */
+    /**
+     * Moves the file into the trash so the gallery no longer sees it.
+     *
+     * A plain rename is not enough: Android's media index follows the rename and keeps showing
+     * the file from inside the trash. So the trash gets a fresh copy with a non-media extension
+     * (never indexed), and the original is deleted, which removes it from the index.
+     */
     fun moveToTrash(item: MediaItem): TrashEntry? {
         val src = File(item.path)
         if (!src.exists()) return null
-        val dest = File(trashDir, "${System.currentTimeMillis()}_${src.name}")
+        val dest = File(trashDir, "${System.currentTimeMillis()}_${src.name}$TRASH_EXT")
         val size = src.length()
-        val moved = src.renameTo(dest) || runCatching {
-            src.copyTo(dest)
-            src.delete()
-        }.getOrDefault(false)
-        if (!moved) return null
-        forgetInGallery(item.id, item.path)
+        val copied = runCatching { src.copyTo(dest) }.isSuccess && dest.length() == size
+        if (!copied) {
+            dest.delete()
+            return null
+        }
+        if (!deleteOriginal(item.id, src)) {
+            dest.delete()
+            return null
+        }
         return TrashEntry(dest.path, item.path, item.isVideo, item.date, size)
+    }
+
+    /** Deletes the file and its gallery entry. */
+    private fun deleteOriginal(id: Long, file: File): Boolean {
+        if (id >= 0) {
+            runCatching {
+                ctx.contentResolver.delete(
+                    ContentUris.withAppendedId(MediaStore.Files.getContentUri("external"), id), null, null,
+                )
+            }
+        }
+        if (file.exists()) file.delete()
+        forgetPath(file.path)
+        return !file.exists()
+    }
+
+    /** Gallery rows still pointing at [path] (by path, in case the id changed). */
+    private fun forgetPath(path: String) {
+        runCatching {
+            ctx.contentResolver.delete(
+                MediaStore.Files.getContentUri("external"),
+                "${MediaStore.Files.FileColumns.DATA}=?", arrayOf(path),
+            )
+        }
+    }
+
+    /**
+     * Older versions renamed files into the trash, and the gallery kept showing them there.
+     * Re-copy each such file to an unindexed name, then drop the indexed one.
+     * Returns the entries with their new paths.
+     */
+    fun fixIndexedTrash(list: List<TrashEntry>): List<TrashEntry> {
+        val indexed = HashSet<String>()
+        runCatching {
+            ctx.contentResolver.query(
+                MediaStore.Files.getContentUri("external"),
+                arrayOf(MediaStore.Files.FileColumns.DATA),
+                "${MediaStore.Files.FileColumns.DATA} LIKE ? AND ${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?,?)",
+                arrayOf(
+                    "%/.FarzTrash/%",
+                    MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
+                    MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString(),
+                ),
+                null,
+            )?.use { c -> while (c.moveToNext()) c.getString(0)?.let(indexed::add) }
+        }
+        return list.map { e ->
+            if (e.trashPath.endsWith(TRASH_EXT) && e.trashPath !in indexed) return@map e
+            val old = File(e.trashPath)
+            val fresh = File(trashDir, old.name.removeSuffix(TRASH_EXT) + ".fix" + TRASH_EXT)
+            val ok = runCatching { old.copyTo(fresh, overwrite = true) }.isSuccess && fresh.length() == old.length()
+            if (!ok) {
+                fresh.delete()
+                return@map e
+            }
+            forgetPath(old.path) // deletes the indexed copy and its row
+            if (old.exists()) old.delete()
+            e.copy(trashPath = fresh.path)
+        }
     }
 
     /** Puts the file back where it came from. Returns the path it was restored to, or null. */
@@ -143,12 +214,12 @@ class MediaRepo(private val ctx: Context) {
         if (target.exists()) {
             target = File(target.parentFile, "${target.nameWithoutExtension}_restored.${target.extension}")
         }
-        val ok = src.renameTo(target) || runCatching {
+        val ok = runCatching {
             src.copyTo(target)
             src.delete()
         }.getOrDefault(false)
         if (!ok) return null
-        scan(target.path)
+        scan(target.path) // a new file in a normal folder: the gallery picks it up
         return target.path
     }
 
@@ -185,18 +256,6 @@ class MediaRepo(private val ctx: Context) {
     }
 
     // ---------- gallery index ----------
-
-    private fun forgetInGallery(id: Long, oldPath: String) {
-        if (id >= 0) {
-            runCatching {
-                ctx.contentResolver.delete(
-                    ContentUris.withAppendedId(MediaStore.Files.getContentUri("external"), id),
-                    null, null,
-                )
-            }
-        }
-        scan(oldPath)
-    }
 
     private fun scan(path: String) {
         MediaScannerConnection.scanFile(ctx, arrayOf(path), null, null)

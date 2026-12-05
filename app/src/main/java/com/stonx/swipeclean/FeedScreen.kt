@@ -22,6 +22,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.style.TextDirection
 import androidx.media3.exoplayer.SeekParameters
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -369,7 +370,7 @@ private fun FeedPage(item: MediaItem, active: Boolean, onLike: () -> Unit) {
 
 private data class SeekRequest(val deltaMs: Long, val id: Int)
 
-/** "10 ث" bubble on the side that was double-tapped. */
+/** "10 »»" / "«« 10" bubble on the side that was double-tapped. */
 @Composable
 private fun BoxScope.SeekFlash(req: SeekRequest) {
     var visible by remember(req.id) { mutableStateOf(true) }
@@ -380,8 +381,9 @@ private fun BoxScope.SeekFlash(req: SeekRequest) {
     if (!visible) return
     val forward = req.deltaMs > 0
     Text(
-        if (forward) "⏩ 10 ث" else "10 ث ⏪",
-        color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+        if (forward) "10 »»" else "«« 10",
+        color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+        style = TextStyle(textDirection = TextDirection.Ltr),
         modifier = Modifier
             .align(if (forward) AbsoluteAlignment.CenterRight else AbsoluteAlignment.CenterLeft)
             .padding(horizontal = 32.dp)

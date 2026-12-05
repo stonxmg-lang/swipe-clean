@@ -79,7 +79,10 @@ class FeedState(private val repo: MediaRepo) {
     suspend fun load() {
         loading = true
         val all = withContext(Dispatchers.IO) { repo.queryAll().shuffled() }
-        val t = withContext(Dispatchers.IO) { repo.loadTrash() }
+        val t = withContext(Dispatchers.IO) {
+            val loaded = repo.loadTrash()
+            repo.fixIndexedTrash(loaded).also { if (it != loaded) repo.saveTrash(it) }
+        }
         val n = withContext(Dispatchers.IO) { repo.loadNotes() }
         items.clear(); items.addAll(all)
         trash.clear(); trash.addAll(t)
