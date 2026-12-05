@@ -40,6 +40,7 @@ sealed interface DlStatus {
 /** One link in the queue. Its fields are Compose state, written on the main thread. */
 class DlJob(val id: Long, val url: String, val mode: DlMode) {
     var title by mutableStateOf<String?>(null)
+    var thumbnail by mutableStateOf<String?>(null)
     var status by mutableStateOf<DlStatus>(DlStatus.Waiting)
     @Volatile var cancelRequested = false
     @Volatile var processId: String? = null
@@ -112,9 +113,11 @@ object Downloads {
 
     private val worker = Executors.newSingleThreadExecutor()
 
-    fun enqueue(ctx: Context, url: String, mode: DlMode) {
+    fun enqueue(ctx: Context, url: String, mode: DlMode, title: String? = null) {
         val job = DlJob(System.nanoTime(), url, mode)
+        job.title = title
         jobs.add(job)
+        save(ctx)
         DownloadService.ensureRunning(ctx)
         worker.execute { process(ctx.applicationContext, job) }
     }
@@ -127,6 +130,7 @@ object Downloads {
     /** Waiting: dropped before it starts. Running: the yt-dlp process is stopped. */
     fun cancel(job: DlJob) {
         job.cancelRequested = true
+        if (job.status == DlStatus.Waiting) main.postDelayed({ jobs.remove(job) }, 1500)
         if (job.status == DlStatus.Waiting) job.status = DlStatus.Canceled
         job.processId?.let { runCatching { YoutubeDL.getInstance().destroyProcessById(it) } }
     }
@@ -134,6 +138,35 @@ object Downloads {
     fun remove(job: DlJob) {
         if (!job.finished) cancel(job)
         jobs.remove(job)
+    }
+
+    // ---------- the queue survives closing the app ----------
+
+    private fun queueFile(ctx: Context) = File(ctx.filesDir, "download_queue.json")
+
+    /** Saves what is still to download (waiting or running). Called on the main thread. */
+    private fun save(ctx: Context) {
+        val arr = org.json.JSONArray()
+        jobs.filter { !it.finished && !it.cancelRequested }.forEach {
+            arr.put(org.json.JSONObject().put("u", it.url).put("m", it.mode.name).put("t", it.title))
+        }
+        runCatching { queueFile(ctx).writeText(arr.toString()) }
+    }
+
+    private var restored = false
+
+    /** On opening the app: puts back what was still downloading or waiting last time. Starts over. */
+    fun restore(ctx: Context) {
+        if (restored) return
+        restored = true
+        val f = queueFile(ctx)
+        val arr = runCatching { org.json.JSONArray(f.readText()) }.getOrNull() ?: return
+        f.delete()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            enqueue(ctx, o.getString("u"), runCatching { DlMode.valueOf(o.getString("m")) }.getOrDefault(DlMode.VIDEO),
+                o.optString("t").takeIf { it.isNotBlank() && it != "null" })
+        }
     }
 
     fun clearFinished() = jobs.removeAll { it.finished }
@@ -144,7 +177,7 @@ object Downloads {
 
     private fun process(ctx: Context, job: DlJob) {
         if (job.cancelRequested) {
-            post { job.status = DlStatus.Canceled; DownloadService.refresh(ctx) }
+            post { job.status = DlStatus.Canceled; DownloadService.refresh(ctx); save(ctx) }
             return
         }
         val wake = (ctx.getSystemService(Context.POWER_SERVICE) as PowerManager)
@@ -159,7 +192,8 @@ object Downloads {
             val file = DownloadEngine(
                 ctx,
                 onProcessId = { job.processId = it },
-                onTitle = { t -> post { if (job.title == null) job.title = t } },
+                onTitle = { t -> post { if (job.title == null) { job.title = t; save(ctx) } } },
+                onThumbnail = { f -> post { job.thumbnail = f.path } },
             ).run(job.url, job.mode) { p ->
                 // At most ~6 updates a second: smooth bar without flooding the UI.
                 val now = System.currentTimeMillis()
@@ -178,12 +212,17 @@ object Downloads {
                 val ext = saved.extension.lowercase()
                 if (ext !in AUDIO_EXT) onSaved?.invoke(saved.path, ext !in IMAGE_EXT)
                 DownloadService.result(ctx, job)
+                save(ctx)
+                // The queue is for what is still downloading: a finished one leaves shortly after.
+                main.postDelayed({ jobs.remove(job); job.thumbnail?.let { File(it).delete() } }, 4000)
             }
         } catch (e: Throwable) {
             val canceled = job.cancelRequested
             post {
                 job.status = if (canceled) DlStatus.Canceled else DlStatus.Failed(shortError(e))
                 DownloadService.result(ctx, job)
+                save(ctx)
+                if (canceled) main.postDelayed({ jobs.remove(job) }, 1500)
             }
         } finally {
             job.processId = null

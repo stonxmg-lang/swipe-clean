@@ -27,6 +27,7 @@ class DownloadEngine(
     private val context: Context,
     private val onProcessId: (String) -> Unit = {},
     private val onTitle: (String) -> Unit = {},
+    private val onThumbnail: (File) -> Unit = {},
 ) {
 
     private data class Profile(val extractorArgs: String?, val useJs: Boolean)
@@ -98,6 +99,7 @@ class DownloadEngine(
 
     private val formatsLine = Regex("""Downloading \d+ format\(s\): (\S+)""")
     private val destLine = Regex("""\[download] Destination: (.+)$""")
+    private val thumbLine = Regex("""Writing video thumbnail .* to: (.+)$""")
     private val pctLine = Regex(
         """\[download]\s+([\d.]+)%\s+of\s+~?\s*([\d.]+\s*\w+)(?:\s+at\s+(\S+))?(?:\s+ETA\s+(\S+))?"""
     )
@@ -114,6 +116,16 @@ class DownloadEngine(
         YoutubeDL.getInstance().execute(request, processId) { progress, _, line ->
             val l = line ?: return@execute
             formatsLine.find(l)?.let { parts = it.groupValues[1].split('+').size.coerceAtLeast(1) }
+            // The thumbnail is written before the video: hand it over and take it out of the
+            // folder, so it is never mistaken for the result.
+            thumbLine.find(l)?.let { m ->
+                val f = File(m.groupValues[1].trim())
+                if (f.exists()) {
+                    val keep = File(context.cacheDir, "dl-thumbs/${f.name}")
+                    keep.parentFile?.mkdirs()
+                    if (f.renameTo(keep) || runCatching { f.copyTo(keep, true); f.delete() }.isSuccess) onThumbnail(keep)
+                }
+            }
             destLine.find(l)?.let { m ->
                 part = (part + 1).coerceAtMost(parts)
                 titleOf(File(m.groupValues[1]).nameWithoutExtension)?.let(onTitle)
@@ -288,6 +300,7 @@ class DownloadEngine(
         val request = YoutubeDLRequest(url)
         request.addOption("--no-playlist")
         request.addOption("--newline")
+        request.addOption("--write-thumbnail") // shown in the queue while downloading
         request.addOption("-o", File(dir, "%(title).80s [%(id)s].%(ext)s").absolutePath)
         // Optional members-only support: a Netscape cookies.txt in Android/data/<app>/files/.
         cookiesFile()?.let { request.addOption("--cookies", it.absolutePath) }

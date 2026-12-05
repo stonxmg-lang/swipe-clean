@@ -62,6 +62,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 
 private val PageBg = Color(0xFF101012)
 private val CardBg = Color(0xFF1C1C20)
@@ -255,7 +257,17 @@ private fun JobCard(job: DlJob, queuePos: Int, onOpenFile: (String) -> Unit) {
             .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
+            val thumb = (st as? DlStatus.Done)?.path?.takeIf { job.mode == DlMode.VIDEO } ?: job.thumbnail
+            if (thumb != null) {
+                Box(Modifier.size(width = 64.dp, height = 40.dp).clip(RoundedCornerShape(10.dp)).background(FieldBg)) {
+                    AsyncImage(
+                        model = java.io.File(thumb), contentDescription = null,
+                        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                    )
+                    if (job.mode == DlMode.AUDIO) Icon(MusicIcon, null, tint = Color.White,
+                        modifier = Modifier.align(Alignment.Center).size(16.dp))
+                }
+            } else Box(
                 Modifier.size(38.dp).clip(CircleShape).background(
                     when (st) {
                         is DlStatus.Done -> Ok.copy(alpha = 0.2f)
