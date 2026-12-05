@@ -36,6 +36,23 @@ class FeedState(private val repo: MediaRepo) {
 
     var message by mutableStateOf<String?>(null)
 
+    /** The message is good news (dark) rather than a problem (red). [messageSeq] restarts its timer. */
+
+    var messageOk by mutableStateOf(false)
+
+    var messageSeq by mutableStateOf(0)
+
+
+    fun say(text: String, ok: Boolean) {
+
+        message = text
+
+        messageOk = ok
+
+        messageSeq++
+
+    }
+
     /** Deleted in this session, newest last: what the restore button brings back. */
     private val deleted = ArrayDeque<TrashEntry>()
     var restorable by mutableIntStateOf(0)
@@ -227,7 +244,7 @@ class FeedState(private val repo: MediaRepo) {
         val index = current
         val item = items.getOrNull(index) ?: return
         val entry = withContext(Dispatchers.IO) { repo.moveToTrash(item) } ?: run {
-            message = "تعذّر نقل الملف إلى السلة"
+            say("تعذّر نقل الملف إلى السلة", ok = false)
             return
         }
         items.removeAt(index)
@@ -236,6 +253,7 @@ class FeedState(private val repo: MediaRepo) {
         deleted.addLast(entry)
         restorable = deleted.size
         saveTrash()
+        say("تم النقل إلى سلة المحذوفات", ok = true)
     }
 
     suspend fun restoreLast() {
@@ -270,7 +288,7 @@ class FeedState(private val repo: MediaRepo) {
 
     private suspend fun restoreHere(entry: TrashEntry) {
         val path = withContext(Dispatchers.IO) { repo.restore(entry) } ?: run {
-            message = "تعذّر استرجاع الملف"
+            say("تعذّر استرجاع الملف", ok = false)
             return
         }
         trash.remove(entry)

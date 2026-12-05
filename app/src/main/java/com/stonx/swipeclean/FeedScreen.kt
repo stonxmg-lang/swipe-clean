@@ -130,7 +130,7 @@ fun FeedScreen(
         }
     }
     state.message?.let { msg ->
-        LaunchedEffect(msg) {
+        LaunchedEffect(msg, state.messageSeq) {
             delay(2500)
             state.message = null
         }
@@ -249,7 +249,7 @@ fun FeedScreen(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 56.dp)
-                        .background(Color(0xCCE53935), CircleShape)
+                        .background(if (state.messageOk) Color(0xDD26262B) else Color(0xCCE53935), CircleShape)
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
