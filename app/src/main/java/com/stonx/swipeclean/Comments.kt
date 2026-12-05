@@ -1,44 +1,58 @@
 package com.stonx.swipeclean
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.webkit.MimeTypeMap
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,8 +60,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -59,106 +84,184 @@ import java.util.Locale
 
 private val commentTimeFmt = SimpleDateFormat("d MMM، h:mm a", Locale("ar"))
 private val SheetBg = Color(0xFF161618)
+private val BubbleBg = Color(0xFF26262A)
 private val FieldBg = Color(0xFF2A2A2E)
 private val Accent = Color(0xFFFE2C55)
 
-/** Private comments on one file, styled like a comments sheet. Nothing leaves the phone. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+/**
+ * Private comments on one file, in a panel over the feed. Nothing leaves the phone.
+ * Opens fully with the input visible, and rises above the keyboard.
+ */
 @Composable
-fun CommentsSheet(state: FeedState, item: MediaItem, onDismiss: () -> Unit) {
+fun BoxScope.CommentsSheet(state: FeedState, item: MediaItem?, visible: Boolean, onDismiss: () -> Unit) {
+    if (visible) BackHandler(onBack = onDismiss)
+
+    AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.matchParentSize()) {
+        Box(
+            Modifier.fillMaxSize().background(Color(0x66000000))
+                .clickable(remember { MutableInteractionSource() }, null, onClick = onDismiss)
+        )
+    }
+    AnimatedVisibility(
+        visible,
+        enter = slideInVertically { it },
+        exit = slideOutVertically { it },
+        modifier = Modifier.align(Alignment.BottomCenter).imePadding(),
+    ) {
+        if (item != null) SheetBody(state, item, onDismiss)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SheetBody(state: FeedState, item: MediaItem, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val comments = state.notes[item.path].orEmpty()
-    var text by remember { mutableStateOf("") }
+    var field by remember(item.path) { mutableStateOf(TextFieldValue("")) }
+    var editing by remember(item.path) { mutableStateOf<Note?>(null) }
     var toDelete by remember { mutableStateOf<Note?>(null) }
     val list = rememberLazyListState()
+    val focus = remember { FocusRequester() }
 
     // Newest comment stays in view after sending.
     LaunchedEffect(comments.size) { if (comments.isNotEmpty()) list.animateScrollToItem(comments.lastIndex) }
 
     fun send() {
-        val t = text
+        val t = field.text
         if (t.isBlank()) return
-        text = ""
-        scope.launch { state.addNote(item.path, t) }
+        val e = editing
+        field = TextFieldValue("")
+        editing = null
+        scope.launch { if (e != null) state.editNote(item.path, e, t) else state.addNote(item.path, t) }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = SheetBg,
-        contentColor = Color.White,
-        dragHandle = {
-            Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(40.dp, 4.dp).background(Color(0x55FFFFFF), CircleShape))
-        },
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(0.65f)
+            .background(SheetBg, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+            .clickable(remember { MutableInteractionSource() }, null) {} // taps inside don't close it
     ) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.7f).imePadding()) {
+        Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Text(
                 if (comments.isEmpty()) "تعليقات" else "${comments.size} تعليق",
-                fontWeight = FontWeight.Bold, fontSize = 15.sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp),
+                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                modifier = Modifier.align(Alignment.Center),
             )
-            HorizontalDivider(color = Color(0x22FFFFFF))
+            IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterEnd)) {
+                Icon(Icons.Filled.Close, "إغلاق", tint = Color.Gray)
+            }
+        }
+        HorizontalDivider(color = Color(0x22FFFFFF))
 
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (comments.isEmpty()) {
-                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(CommentIcon, null, tint = Color(0x44FFFFFF), modifier = Modifier.size(56.dp))
-                        Text("لا توجد تعليقات بعد", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
-                        Text("اكتب أول تعليق، يبقى على تلفونك بس", color = Color.Gray, fontSize = 13.sp)
-                    }
-                } else {
-                    LazyColumn(state = list, contentPadding = PaddingValues(vertical = 8.dp)) {
-                        items(comments) { c ->
-                            Row(
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (comments.isEmpty()) {
+                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(CommentIcon, null, tint = Color(0x44FFFFFF), modifier = Modifier.size(52.dp))
+                    Text("لا توجد تعليقات بعد", color = Color.White, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 12.dp))
+                    Text("اكتب أول تعليق، يبقى على تلفونك بس", color = Color.Gray, fontSize = 13.sp)
+                }
+            } else {
+                LazyColumn(state = list, contentPadding = PaddingValues(vertical = 8.dp)) {
+                    items(comments) { c ->
+                        var menu by remember { mutableStateOf(false) }
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(
                                 Modifier
-                                    .fillMaxWidth()
-                                    .combinedClickable(onClick = {}, onLongClick = { toDelete = c })
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    .weight(1f, fill = false)
+                                    .widthIn(min = 80.dp)
+                                    .background(
+                                        if (editing == c) Accent.copy(alpha = 0.25f) else BubbleBg,
+                                        RoundedCornerShape(18.dp),
+                                    )
+                                    .combinedClickable(
+                                        onClick = {},
+                                        onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            copy(ctx, c.text)
+                                        },
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 9.dp)
                             ) {
-                                Box(
-                                    Modifier.size(36.dp).background(Accent.copy(alpha = 0.2f), CircleShape),
-                                    contentAlignment = Alignment.Center,
-                                ) { Text("أنا", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                                Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                                    Text("أنت", color = Color.Gray, fontSize = 12.sp)
-                                    Text(c.text, fontSize = 15.sp, modifier = Modifier.padding(vertical = 2.dp))
-                                    Text(commentTimeFmt.format(Date(c.at)), color = Color(0xFF8A8A8E), fontSize = 11.sp)
+                                Text(c.text, color = Color.White, fontSize = 15.sp)
+                                Text(commentTimeFmt.format(Date(c.at)), color = Color(0xFF8A8A8E), fontSize = 11.sp,
+                                    modifier = Modifier.padding(top = 3.dp))
+                            }
+                            Box {
+                                IconButton(onClick = { menu = true }, modifier = Modifier.size(36.dp)) {
+                                    Icon(Icons.Filled.MoreVert, "خيارات", tint = Color.Gray, modifier = Modifier.size(20.dp))
+                                }
+                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                    DropdownMenuItem(text = { Text("تعديل") }, onClick = {
+                                        menu = false
+                                        editing = c
+                                        field = TextFieldValue(c.text, TextRange(c.text.length))
+                                        focus.requestFocus()
+                                        keyboard?.show()
+                                    })
+                                    DropdownMenuItem(text = { Text("حذف", color = Color(0xFFE53935)) }, onClick = {
+                                        menu = false
+                                        toDelete = c
+                                    })
+                                    DropdownMenuItem(text = { Text("إلغاء") }, onClick = { menu = false })
                                 }
                             }
                         }
                     }
                 }
             }
+        }
 
-            HorizontalDivider(color = Color(0x22FFFFFF))
-            Row(
-                Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        HorizontalDivider(color = Color(0x22FFFFFF))
+        if (editing != null) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("تعديل التعليق", color = Accent, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = { editing = null; field = TextFieldValue("") }) {
+                    Text("إلغاء", color = Color.Gray, fontSize = 12.sp)
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicTextField(
+                value = field,
+                onValueChange = { field = it },
+                textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+                cursorBrush = SolidColor(Accent),
+                maxLines = 4,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { send() }),
+                modifier = Modifier.weight(1f).focusRequester(focus),
+                decorationBox = { inner ->
+                    Box(
+                        Modifier.fillMaxWidth().background(FieldBg, RoundedCornerShape(22.dp))
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        if (field.text.isEmpty()) Text("أضف تعليقًا…", color = Color.Gray, fontSize = 15.sp)
+                        inner()
+                    }
+                },
+            )
+            val ready = field.text.isNotBlank()
+            IconButton(
+                onClick = { send() },
+                enabled = ready,
+                modifier = Modifier.padding(start = 8.dp).size(44.dp).background(if (ready) Accent else FieldBg, CircleShape),
             ) {
-                BasicTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
-                    cursorBrush = SolidColor(Accent),
-                    maxLines = 4,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { send() }),
-                    modifier = Modifier.weight(1f),
-                    decorationBox = { field ->
-                        Box(
-                            Modifier.fillMaxWidth().background(FieldBg, RoundedCornerShape(22.dp))
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                        ) {
-                            if (text.isEmpty()) Text("أضف تعليقًا…", color = Color.Gray, fontSize = 15.sp)
-                            field()
-                        }
-                    },
+                Icon(
+                    if (editing != null) Icons.Filled.Check else Icons.AutoMirrored.Filled.Send,
+                    if (editing != null) "حفظ" else "إرسال",
+                    tint = Color.White,
                 )
-                IconButton(
-                    onClick = { send() },
-                    enabled = text.isNotBlank(),
-                    modifier = Modifier.padding(start = 8.dp).size(44.dp)
-                        .background(if (text.isNotBlank()) Accent else FieldBg, CircleShape),
-                ) { Icon(Icons.AutoMirrored.Filled.Send, "إرسال", tint = Color.White) }
             }
         }
     }
@@ -171,12 +274,18 @@ fun CommentsSheet(state: FeedState, item: MediaItem, onDismiss: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     toDelete = null
+                    if (editing == c) { editing = null; field = TextFieldValue("") }
                     scope.launch { state.deleteNote(item.path, c) }
                 }) { Text("حذف", color = Color(0xFFE53935)) }
             },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("إلغاء") } },
         )
     }
+}
+
+private fun copy(ctx: Context, text: String) {
+    ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("تعليق", text))
+    Toast.makeText(ctx, "تم نسخ التعليق", Toast.LENGTH_SHORT).show()
 }
 
 /** Opens Android's share menu for the file. */

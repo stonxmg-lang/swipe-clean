@@ -64,6 +64,13 @@ class FeedState(private val repo: MediaRepo) {
         saveNotes()
     }
 
+    suspend fun editNote(path: String, note: Note, text: String) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        notes[path] = notes[path].orEmpty().map { if (it == note) it.copy(text = t) else it }
+        saveNotes()
+    }
+
     private suspend fun saveNotes() {
         val snapshot = notes.toMap()
         withContext(Dispatchers.IO) { repo.saveNotes(snapshot) }

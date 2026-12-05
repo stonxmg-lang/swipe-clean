@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.addPathNodes
@@ -95,10 +96,6 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     var showNotes by remember { mutableStateOf(false) }
-
-    if (showNotes) {
-        state.currentItem?.let { CommentsSheet(state, it) { showNotes = false } } ?: run { showNotes = false }
-    }
 
     LaunchedEffect(pager) {
         snapshotFlow { pager.currentPage }.collect { state.current = it }
@@ -210,6 +207,10 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
                 ) { scope.launch { state.deleteCurrent() } }
             }
         }
+
+        // Drawn over the feed (not a separate window) so it rises with the keyboard.
+        val sheetItem = state.currentItem
+        CommentsSheet(state, sheetItem, visible = showNotes && sheetItem != null) { showNotes = false }
     }
 }
 
@@ -237,14 +238,18 @@ private fun SideButton(
     }
 }
 
-/** Speech bubble with three dots, like a comments icon. */
+/** Rounded speech bubble with three dots cut out of it. */
 internal val CommentIcon: ImageVector = ImageVector.Builder("comment", 24.dp, 24.dp, 24f, 24f)
     .addPath(
         addPathNodes(
-            "M20,2H4c-1.1,0 -1.99,0.9 -1.99,2L2,22l4,-4h14c1.1,0 2,-0.9 2,-2V4c0,-1.1 -0.9,-2 -2,-2z" +
-                "M9,11H7V9h2v2zM13,11h-2V9h2v2zM17,11h-2V9h2v2z"
+            "M12,2.5C6.48,2.5 2,6.3 2,11c0,2.4 1.17,4.57 3.05,6.12L4.2,21.4l4.5,-2.1" +
+                "c1.04,0.3 2.15,0.45 3.3,0.45 5.52,0 10,-3.8 10,-8.5S17.52,2.5 12,2.5z" +
+                "M7.5,9.6a1.4,1.4 0 1,1 0,2.8a1.4,1.4 0 1,1 0,-2.8z" +
+                "M12,9.6a1.4,1.4 0 1,1 0,2.8a1.4,1.4 0 1,1 0,-2.8z" +
+                "M16.5,9.6a1.4,1.4 0 1,1 0,2.8a1.4,1.4 0 1,1 0,-2.8z"
         ),
         fill = SolidColor(Color.White),
+        pathFillType = PathFillType.EvenOdd,
     )
     .build()
 
