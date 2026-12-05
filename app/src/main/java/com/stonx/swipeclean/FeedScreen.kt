@@ -210,7 +210,7 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
                 // What "move" does is decided in the next version; for now it only says so.
                 SideButton(MoveIcon, "نقل", enabled = item != null) {
                     Toast.makeText(ctx, "النقل جاي في التحديث الجاي", Toast.LENGTH_SHORT).show()
-                }, so delete is hard to hit by mistake
+                }
 
                 SideButton(
                     Icons.Filled.Delete, "حذف",
