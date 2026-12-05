@@ -16,6 +16,9 @@ data class MediaItem(
     val date: Long,        // millis
 )
 
+/** A private note on a file. Stored only on this phone, never sent anywhere. */
+data class Note(val text: String, val at: Long)
+
 data class TrashEntry(
     val trashPath: String,
     val originalPath: String,
@@ -31,6 +34,7 @@ class MediaRepo(private val ctx: Context) {
 
     // Kept next to the trash on shared storage, so it survives reinstalling the app.
     private val trashIndex = File(trashDir, "index.json")
+    private val notesFile = File(trashDir, "notes.json")
 
     init {
         trashDir.mkdirs()
@@ -150,6 +154,34 @@ class MediaRepo(private val ctx: Context) {
 
     fun deleteForever(list: List<TrashEntry>) {
         list.forEach { File(it.trashPath).delete() }
+    }
+
+    // ---------- notes (keyed by the file's original path) ----------
+
+    fun loadNotes(): Map<String, List<Note>> {
+        if (!notesFile.exists()) return emptyMap()
+        return runCatching {
+            val o = JSONObject(notesFile.readText())
+            o.keys().asSequence().associateWith { key ->
+                val arr = o.getJSONArray(key)
+                (0 until arr.length()).map {
+                    val n = arr.getJSONObject(it)
+                    Note(n.getString("t"), n.getLong("a"))
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    fun saveNotes(notes: Map<String, List<Note>>) {
+        val o = JSONObject()
+        notes.forEach { (path, list) ->
+            if (list.isNotEmpty()) {
+                o.put(path, JSONArray().apply {
+                    list.forEach { put(JSONObject().put("t", it.text).put("a", it.at)) }
+                })
+            }
+        }
+        notesFile.writeText(o.toString())
     }
 
     // ---------- gallery index ----------

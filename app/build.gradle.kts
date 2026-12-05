@@ -12,8 +12,8 @@ android {
         applicationId = "com.stonx.swipeclean"
         minSdk = 30
         targetSdk = 35
-        versionCode = 5
-        versionName = "2.0"
+        versionCode = 6
+        versionName = "2.1"
     }
 
     // One fixed key, so every build from GitHub can update the installed app.

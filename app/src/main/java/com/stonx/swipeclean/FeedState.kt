@@ -3,6 +3,7 @@ package com.stonx.swipeclean
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
@@ -35,12 +36,43 @@ class FeedState(private val repo: MediaRepo) {
 
     val trashSize: Long get() = trash.sumOf { it.size }
 
+    val currentItem: MediaItem? get() = items.getOrNull(current)
+
+    /** Liked in this session. What a like does is decided in a later version. */
+    val liked = mutableStateMapOf<String, Boolean>()
+
+    /** Private notes per file path. */
+    val notes = mutableStateMapOf<String, List<Note>>()
+
+    fun toggleLike(path: String) {
+        if (liked.remove(path) == null) liked[path] = true
+    }
+
+    suspend fun addNote(path: String, text: String) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        notes[path] = notes[path].orEmpty() + Note(t, System.currentTimeMillis())
+        saveNotes()
+    }
+
+    suspend fun deleteNote(path: String, note: Note) {
+        notes[path] = notes[path].orEmpty() - note
+        saveNotes()
+    }
+
+    private suspend fun saveNotes() {
+        val snapshot = notes.toMap()
+        withContext(Dispatchers.IO) { repo.saveNotes(snapshot) }
+    }
+
     suspend fun load() {
         loading = true
         val all = withContext(Dispatchers.IO) { repo.queryAll().shuffled() }
         val t = withContext(Dispatchers.IO) { repo.loadTrash() }
+        val n = withContext(Dispatchers.IO) { repo.loadNotes() }
         items.clear(); items.addAll(all)
         trash.clear(); trash.addAll(t)
+        notes.clear(); notes.putAll(n)
         loading = false
     }
 
@@ -80,6 +112,7 @@ class FeedState(private val repo: MediaRepo) {
         trash.clear()
         deleted.clear()
         restorable = 0
+        if (list.map { notes.remove(it.originalPath) != null }.any { it }) saveNotes()
     }
 
     private suspend fun restoreHere(entry: TrashEntry) {
@@ -89,6 +122,9 @@ class FeedState(private val repo: MediaRepo) {
         }
         trash.remove(entry)
         saveTrash()
+        if (path != entry.originalPath) {
+            notes.remove(entry.originalPath)?.let { notes[path] = it; saveNotes() }
+        }
         val at = current.coerceIn(0, items.size)
         items.add(at, MediaItem(-1, path, entry.isVideo, entry.date))
         scrollTo = at

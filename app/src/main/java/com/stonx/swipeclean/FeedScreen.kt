@@ -20,8 +20,11 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Badge
@@ -73,6 +76,12 @@ private val dateFmt = SimpleDateFormat("d MMMM yyyy", Locale("ar"))
 @Composable
 fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    var showNotes by remember { mutableStateOf(false) }
+
+    if (showNotes) {
+        state.currentItem?.let { NotesSheet(state, it) { showNotes = false } } ?: run { showNotes = false }
+    }
 
     LaunchedEffect(pager) {
         snapshotFlow { pager.currentPage }.collect { state.current = it }
@@ -147,27 +156,41 @@ fun FeedScreen(state: FeedState, pager: PagerState, openTrash: () -> Unit) {
                 Modifier
                     .align(AbsoluteAlignment.BottomRight)
                     .safeDrawingPadding()
-                    .absolutePadding(right = 10.dp, bottom = 110.dp),
+                    .absolutePadding(right = 10.dp, bottom = 96.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                val item = state.currentItem
+                val liked = item != null && state.liked[item.path] == true
+                SideButton(
+                    if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "أحببته",
+                    tint = if (liked) Color(0xFFFF4D6D) else Color.White,
+                    enabled = item != null,
+                ) { item?.let { state.toggleLike(it.path) } }
+
+                SideButton(
+                    Icons.Filled.Email, "ملاحظات",
+                    badge = item?.let { state.notes[it.path]?.size } ?: 0,
+                    enabled = item != null,
+                ) { showNotes = true }
+
+                SideButton(Icons.Filled.Share, "مشاركة", enabled = item != null) {
+                    item?.let { shareFile(ctx, it) }
+                }
+
                 SideButton(
                     Icons.Filled.Refresh, "استرجاع",
                     badge = state.restorable,
                     enabled = state.restorable > 0,
                 ) { scope.launch { state.restoreLast() } }
 
-                Spacer(Modifier.height(48.dp)) // empty slot, so delete is hard to hit by mistake
+                Spacer(Modifier.height(40.dp)) // empty slot, so delete is hard to hit by mistake
 
                 SideButton(
                     Icons.Filled.Delete, "حذف",
                     tint = Color(0xFFFF5252),
-                    enabled = state.items.isNotEmpty(),
+                    enabled = item != null,
                 ) { scope.launch { state.deleteCurrent() } }
-
-                SideButton(Icons.AutoMirrored.Filled.Send, "نقل") {
-                    state.message = "زر النقل قريبًا"
-                }
             }
         }
     }
