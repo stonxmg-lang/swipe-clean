@@ -223,8 +223,18 @@ class MediaRepo(private val ctx: Context) {
         return target.path
     }
 
-    fun deleteForever(list: List<TrashEntry>) {
-        list.forEach { File(it.trashPath).delete() }
+    /**
+     * Permanently deletes the files from the device, and every gallery entry that still points
+     * at them (in the trash or at their old place). Returns the entries that could not be deleted.
+     */
+    fun deleteForever(list: List<TrashEntry>): List<TrashEntry> = list.filterNot { e ->
+        val f = File(e.trashPath)
+        forgetPath(f.path)            // gallery row of the file in the trash (also deletes the file)
+        if (f.exists()) f.delete()
+        // A stale row at the old place would keep a ghost in the gallery; never touch a real file there.
+        if (!File(e.originalPath).exists()) forgetPath(e.originalPath)
+        scan(e.originalPath)
+        !f.exists()
     }
 
     // ---------- notes (keyed by the file's original path) ----------

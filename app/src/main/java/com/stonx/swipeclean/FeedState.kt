@@ -118,15 +118,18 @@ class FeedState(private val repo: MediaRepo) {
     }
 
     suspend fun emptyTrash() {
-        val list = trash.toList()
-        withContext(Dispatchers.IO) {
-            repo.deleteForever(list)
-            repo.saveTrash(emptyList())
+        val all = trash.toList()
+        val failed = withContext(Dispatchers.IO) {
+            repo.deleteForever(all).also { repo.saveTrash(it) }
         }
+        val gone = all - failed.toSet()
         trash.clear()
-        deleted.clear()
-        restorable = 0
-        if (list.map { notes.remove(it.originalPath) != null }.any { it }) saveNotes()
+        trash.addAll(failed)
+        deleted.removeAll { it in gone }
+        restorable = deleted.size
+        if (gone.map { notes.remove(it.originalPath) != null }.any { it }) saveNotes()
+        message = if (failed.isEmpty()) "تم حذف ${gone.size} ملف نهائيًا من الجهاز"
+        else "انحذف ${gone.size}، وتعذّر حذف ${failed.size} (باقية في السلة)"
     }
 
     private suspend fun restoreHere(entry: TrashEntry) {

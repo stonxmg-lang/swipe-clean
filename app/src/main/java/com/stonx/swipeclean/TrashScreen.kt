@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.widget.Toast
 import coil.compose.AsyncImage
 import coil.decode.VideoFrameDecoder
 import coil.request.ImageRequest
@@ -159,7 +160,11 @@ fun TrashScreen(state: FeedState, onBack: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     confirmEmpty = false
-                    scope.launch { state.emptyTrash() }
+                    scope.launch {
+                        state.emptyTrash()
+                        state.message?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
+                        state.message = null
+                    }
                 }) { Text("احذف نهائيًا", color = Color(0xFFE53935)) }
             },
             dismissButton = { TextButton(onClick = { confirmEmpty = false }) { Text("إلغاء") } },
