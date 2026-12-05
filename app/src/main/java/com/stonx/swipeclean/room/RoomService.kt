@@ -239,13 +239,15 @@ class RoomService : Service() {
 
     private fun shutdown() {
         val t = tunnel
-        tunnel = null
-        t?.destroy()
+        tunnel = null // set first, so the tunnel thread doesn't report this as a failure
         val s = server
         server = null
         thread {
-            // the same goodbye as closing from inside: everyone sees "the cinema is closed"
-            s?.let { runCatching { it.sayClosed() }; Thread.sleep(800); it.stop() } // stop() also deletes the movie
+            // the same goodbye as closing from inside: everyone sees "the cinema is closed".
+            // The link has to stay up for that message to reach friends, so it goes down after.
+            s?.let { runCatching { it.sayClosed() }; Thread.sleep(800) }
+            t?.destroy()
+            s?.stop() // also deletes the movie
         }
         wake?.takeIf { it.isHeld }?.release()
         wifi?.takeIf { it.isHeld }?.release()
