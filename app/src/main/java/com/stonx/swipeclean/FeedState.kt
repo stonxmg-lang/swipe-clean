@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * The feed: every photo and video in random order, shuffled again on each launch.
@@ -92,6 +93,14 @@ class FeedState(private val repo: MediaRepo) {
         items.clear(); items.addAll(all)
         trash.clear(); trash.addAll(t)
         notes.clear(); notes.putAll(n)
+        // Comments on files that are neither on the phone nor in the trash (deleted for good,
+        // e.g. by another app) are dropped. Files in the trash keep theirs for a restore.
+        val inTrash = t.map { it.originalPath }.toSet()
+        val orphans = notes.keys.filter { it !in inTrash && !File(it).exists() }
+        if (orphans.isNotEmpty()) {
+            orphans.forEach { notes.remove(it) }
+            saveNotes()
+        }
         loading = false
     }
 
@@ -132,7 +141,8 @@ class FeedState(private val repo: MediaRepo) {
         trash.addAll(failed)
         deleted.removeAll { it in gone }
         restorable = deleted.size
-        // Comments are kept: they stay searchable even after the file is gone.
+        // A file deleted for good takes its comments with it.
+        if (gone.map { notes.remove(it.originalPath) != null }.any { it }) saveNotes()
         message = if (failed.isEmpty()) "تم حذف ${gone.size} ملف نهائيًا من الجهاز"
         else "انحذف ${gone.size}، وتعذّر حذف ${failed.size} (باقية في السلة)"
     }
