@@ -55,9 +55,7 @@ object Room {
     /** The link friends open. */
     val shareUrl get() = (link as? LinkState.Ready)?.let { "${it.url}/r/$roomId" }
     /** The link the owner opens inside Farz (sets their name and makes them the owner). */
-    fun ownerUrl(name: String) = (link as? LinkState.Ready)?.let {
-        "${it.url}/owner/$roomId?k=$ownerKey&n=" + Uri.encode(name)
-    }
+    fun ownerUrl(name: String) = if (running && port > 0) "http://localhost:$port/owner/$roomId?k=$ownerKey&n=" + Uri.encode(name) else null
 
     fun start(ctx: Context, moviePath: String) {
         ContextCompat.startForegroundService(
@@ -184,7 +182,16 @@ class RoomService : Service() {
                     tail = (tail + "\n" + line).takeLast(600)
                     if (!found) re.find(line)?.let {
                         found = true
-                        main.post { Room.link = LinkState.Ready(it.value); update() }
+                        val url = it.value
+                        // cloudflared prints the address before it exists in DNS; a phone that looks it up too
+                        // early remembers "no such site" for a while. So wait until it really resolves.
+                        thread(name = "room-dns") {
+                            waitForDns(url.removePrefix("https://"))
+                            if (tunnel === p) {
+                                server?.publicUrl = url
+                                main.post { Room.link = LinkState.Ready(url); update() }
+                            }
+                        }
                     }
                 }
                 val code = p.waitFor()
@@ -196,6 +203,23 @@ class RoomService : Service() {
                 Log.w("FarzRoom", "tunnel failed", e)
                 main.post { Room.link = LinkState.Failed(e.message ?: "تعذر إنشاء الرابط"); update() }
             }
+        }
+    }
+
+    /** Asks Cloudflare's DNS directly (not the phone's resolver, so nothing wrong gets cached). */
+    private fun waitForDns(host: String) {
+        val end = System.currentTimeMillis() + 90_000
+        Thread.sleep(3000)
+        while (System.currentTimeMillis() < end) {
+            val ok = runCatching {
+                val c = java.net.URL("https://1.1.1.1/dns-query?name=$host&type=A").openConnection() as java.net.HttpURLConnection
+                c.setRequestProperty("Accept", "application/dns-json")
+                c.connectTimeout = 5000; c.readTimeout = 5000
+                val body = c.inputStream.bufferedReader().use { it.readText() }
+                org.json.JSONObject(body).optJSONArray("Answer")?.length() ?: 0
+            }.getOrDefault(0) > 0
+            if (ok) { Thread.sleep(2000); return }
+            Thread.sleep(2000)
         }
     }
 

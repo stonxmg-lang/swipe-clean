@@ -30,6 +30,8 @@ class RoomServer(
     val movies = Movies(ctx, File(ctx.filesDir, "room-movies"))
     /** The movie picked in Farz before starting. */
     @Volatile var preset: Movies.Movie? = null
+    /** The public link (Cloudflare), once it works. */
+    @Volatile var publicUrl: String? = null
     private val sessions = ConcurrentHashMap<String, Pair<String, Peer>>() // cid -> (room, socket)
 
     // ---------- relay (a tiny stand-in for the PeerJS broker) ----------
@@ -206,6 +208,7 @@ class RoomServer(
         val len = s.headers["content-length"]?.toLongOrNull() ?: 0L
 
         if (s.uri == "/api/health") return json(200, JSONObject().put("ok", true))
+        if (s.uri == "/api/public") { Movies.drain(s.inputStream, len); return json(200, JSONObject().put("url", publicUrl ?: JSONObject.NULL)) }
 
         // GET /api/room/<id>/movie: the movie picked in Farz, which the owner's page puts on screen
         if (parts.getOrNull(1) == "room" && parts.getOrNull(3) == "movie") {

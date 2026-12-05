@@ -204,7 +204,7 @@ fun RoomScreen(state: FeedState) {
                 }
             }
 
-            val canEnter = ownerUrl != null
+            val canEnter = ownerUrl != null && (Room.movieReady || Room.movieError != null)
             Pill("ادخل السينما", if (canEnter) Accent else FieldBg, Modifier.fillMaxWidth().padding(top = 14.dp)) {
                 if (canEnter) inside = true
             }

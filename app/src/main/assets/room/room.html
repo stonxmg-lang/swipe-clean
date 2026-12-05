@@ -1387,7 +1387,9 @@ $('deleteBtn').onclick = async () => {
 };
 $('shareBtn').onclick = async () => {
   $('menu').classList.remove('show');
-  const url = location.origin + '/r/' + roomId;
+  // Farz: the owner is on the phone itself (localhost); friends need the public link
+  let base = location.origin; try { const j = await (await fetch('/api/public', { cache: 'no-store' })).json(); if (j.url) base = j.url; } catch (e) {}
+  const url = base + '/r/' + roomId;
   try { if (navigator.share) await navigator.share({ title: t('shareTitle'), url }); else { await navigator.clipboard.writeText(url); toast(t('copied')); } }
   catch (e) { try { await navigator.clipboard.writeText(url); toast(t('copied')); } catch (_) { prompt(t('copyIt'), url); } }
 };
