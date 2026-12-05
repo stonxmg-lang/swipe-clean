@@ -1623,7 +1623,7 @@ function holdToReact(d, id) {
 }
 function closeMsgPick() {
   const pk = $('mpick'); pk.classList.remove('show'); pk._id = null;
-  document.querySelectorAll('.chatlog div.held').forEach((x) => { x.classList.remove('held'); keepShown(x, 4000); });
+  document.querySelectorAll('.chatlog div.held').forEach((x) => { x.classList.remove('held'); keepShown(x, Math.max(x._left || 0, 4000)); });
 }
 function openMsgPick(d, id) {
   if (isMuted(cid)) return toast(t('mutedNow'));
@@ -1635,6 +1635,7 @@ function openMsgPick(d, id) {
     b.onclick = (ev) => { ev.stopPropagation(); reactToMsg(id, mine && mine.e === e ? '' : e); closeMsgPick(); };
     return b;
   }));
+  d._left = Math.max(0, (d._until || 0) - Date.now());   // the time it had left, given back when the picker closes
   d.classList.add('held'); clearTimeout(d._fade); clearTimeout(d._gone); d.style.opacity = '';
   pk._id = id; pk.classList.add('show'); pk.scrollLeft = 0;
   const r = d.getBoundingClientRect(), w = pk.offsetWidth, h = pk.offsetHeight;
@@ -1644,8 +1645,9 @@ function openMsgPick(d, id) {
 document.addEventListener('pointerdown', (e) => { if ($('mpick').classList.contains('show') && !e.target.closest('#mpick')) setTimeout(closeMsgPick, 0); });
 function setMsgReact(id, who, e, n) {
   if (!msgReacts.has(id)) { msgReacts.set(id, new Map()); if (msgReacts.size > 200) msgReacts.delete(msgReacts.keys().next().value); }
-  const m = msgReacts.get(id); if (e) m.set(who, { e, n }); else m.delete(who);
-  drawMsgReacts(id, true);
+  const m = msgReacts.get(id), isNew = !!e && !m.has(who);   // only a new reaction adds time, not a change or removal
+  if (e) m.set(who, { e, n }); else m.delete(who);
+  drawMsgReacts(id, isNew);
 }
 function reactToMsg(id, e) {
   if (isMuted(cid)) return toast(t('mutedNow'));
@@ -1672,7 +1674,7 @@ function drawMsgReacts(id, bump) {
   row.replaceChildren(...[...by].map(([e, who]) => {
     const b = document.createElement('b'); b.textContent = e + (who.length > 1 ? ' ' + who.length : '');
     if (who.some(([c]) => c === cid)) b.className = 'mine';
-    b.onclick = (ev) => { ev.stopPropagation(); bumpShown(d); toast(e + ' ' + (namesHidden() ? who.length : who.map(([c, n]) => (c === cid ? t('you') : shown(c, n))).join('، '))); };
+    b.onclick = (ev) => { ev.stopPropagation(); toast(e + ' ' + (namesHidden() ? who.length : who.map(([c, n]) => (c === cid ? t('you') : shown(c, n))).join('، '))); };
     return b;
   }));
   if (bump && !d.classList.contains('held')) bumpShown(d);
@@ -1796,6 +1798,7 @@ let atFrom = -1, atList = [], atHi = 0;
 let replyTo = null;   // { c, n, x } — the message being answered
 let msgEdit = null;   // { id, d } — my message being edited
 function startEdit(d, id) {
+  d._left = Math.max(0, (d._until || 0) - Date.now());
   msgEdit = { id, d }; replyTo = null;
   $('chatIn').value = d._tx ? d._tx.textContent : ''; drawReply(); keepShown(d, 120000);
   const el = $('chatIn'); el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
@@ -1814,7 +1817,7 @@ function drawReply() {
     const tx = document.createElement('span'), b = document.createElement('b'), x = document.createElement('span');
     tx.className = 'tx'; b.textContent = '✏️ ' + t('editing'); tx.append(b, document.createTextNode(msgEdit.d._tx ? msgEdit.d._tx.textContent : ''));
     x.className = 'x'; x.textContent = '✕'; x.onpointerdown = (e) => e.preventDefault();
-    x.onclick = (e) => { e.stopPropagation(); const d = msgEdit.d; msgEdit = null; $('chatIn').value = ''; keepShown(d, 4000); drawReply(); };
+    x.onclick = (e) => { e.stopPropagation(); const d = msgEdit.d; msgEdit = null; $('chatIn').value = ''; keepShown(d, Math.max(d._left || 0, 4000)); drawReply(); };
     el.replaceChildren(tx, x); el.classList.add('show'); return syncAbove();
   }
   if (!replyTo) { el.classList.remove('show'); el.replaceChildren(); return syncAbove(); }
