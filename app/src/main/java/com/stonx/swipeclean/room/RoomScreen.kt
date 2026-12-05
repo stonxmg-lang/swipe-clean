@@ -151,7 +151,8 @@ fun RoomScreen(state: FeedState) {
                     val m = movie
                     if (m == null) picking = true else Room.start(ctx, m)
                 }
-                Hint("تلفونك بيبقى السيرفر: الفيلم بيتعرض من مكانه على التلفون من غير رفع، وصحابك بيتفرجوا من الرابط. السينما تكفي ${Room.capacity(ctx)} أشخاص على تلفونك.")
+                Capacity("السينما على تلفونك تتحمل ${Room.capacity(ctx)} أشخاص", "معاك أنت، حسب قوة تلفونك")
+                Hint("تلفونك بيبقى السيرفر: الفيلم بيتعرض من مكانه على التلفون من غير رفع، وصحابك بيتفرجوا من الرابط.")
                 return@Column
             }
 
@@ -159,8 +160,18 @@ fun RoomScreen(state: FeedState) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(CardBg).padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(10.dp).clip(CircleShape).background(Ok))
-                    Text("السينما شغالة", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(start = 10.dp))
+                    Text("السينما شغالة", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(start = 10.dp).weight(1f))
+                    // how many are in, out of how many it holds
+                    val full = Room.people >= Room.maxPeople
+                    Text(
+                        "👥 ${Room.people} من ${Room.maxPeople}", color = if (full) Bad else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(CircleShape).background(FieldBg).padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
                 }
+                Text(
+                    if (Room.people >= Room.maxPeople) "السينما مليانة" else "تتحمل ${Room.maxPeople} أشخاص، فاضل ${Room.maxPeople - Room.people}",
+                    color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+                )
                 val pct = Room.moviePct
                 val movieLine = when {
                     Room.movieError != null -> "⚠️ " + Room.movieError
@@ -223,6 +234,20 @@ fun RoomScreen(state: FeedState) {
             movie = path
             prefs.edit().putString("cinema_movie", path).apply()
             picking = false
+        }
+    }
+}
+
+@Composable
+private fun Capacity(title: String, sub: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(20.dp)).background(CardBg).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("👥", fontSize = 22.sp)
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(sub, color = Color.Gray, fontSize = 12.sp)
         }
     }
 }

@@ -50,6 +50,11 @@ object Room {
         internal set
     var movieName by mutableStateOf("")
         internal set
+    /** Who is in the cinema now, and how many it holds. */
+    var people by mutableStateOf(0)
+        internal set
+    var maxPeople by mutableStateOf(0)
+        internal set
 
     val movieReady get() = moviePct == 1.0
     /** The link friends open. */
@@ -135,12 +140,21 @@ class RoomService : Service() {
             Room.port = srv.listeningPort
             Room.roomId = id
             Room.ownerKey = key
+            Room.maxPeople = cap
+            Room.people = 0
             Room.running = true
             Room.moviePct = null
             Room.movieError = null
             update()
         }
         moviePath?.let { path -> startMovie(srv, java.io.File(path)) }
+        thread(name = "room-count") {
+            while (server === srv) {
+                val n = srv.peopleCount
+                main.post { if (Room.people != n) Room.people = n }
+                Thread.sleep(2000)
+            }
+        }
         startTunnel()
     }
 

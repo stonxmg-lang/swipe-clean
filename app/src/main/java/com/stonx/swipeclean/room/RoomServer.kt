@@ -42,6 +42,10 @@ class RoomServer(
     private val heartbeat = Executors.newSingleThreadScheduledExecutor()
     private val rnd = SecureRandom()
 
+    /** People in the room right now (each open page counts once). */
+    val peopleCount: Int get() = synchronized(lock) { peers.values.mapNotNull { it.cid }.distinct().size }
+    val capacity get() = maxPeople
+
     inner class Peer(handshake: IHTTPSession) : WebSocket(handshake) {
         @Volatile var alive = true
         var peerId: String? = null
