@@ -608,21 +608,24 @@ private fun MoveBody(state: FeedState, item: MediaItem, onDismiss: () -> Unit) {
 
         if (state.showVaultInMove) {
             HorizontalDivider(color = Color(0x18FFFFFF), modifier = Modifier.padding(horizontal = 18.dp))
-            // Private vault option kept below the categories grid.
+            // Private vault option kept compact below the categories grid.
             Row(
                 Modifier.fillMaxWidth().clickable {
                     scope.launch {
                         state.moveToVault(item)
                         onDismiss()
                     }
-                }.padding(horizontal = 18.dp, vertical = 12.dp),
+                }.padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.Lock, null, tint = Accent, modifier = Modifier.size(22.dp))
-                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                    Text("الخزانة الخاصة", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                    Text("إخفاء كامل عن المعرض", color = Color.Gray, fontSize = 11.sp)
-                }
+                Icon(Icons.Filled.Lock, null, tint = Accent, modifier = Modifier.size(20.dp))
+                Text(
+                    "الخزانة الخاصة",
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                )
             }
         }
 
