@@ -1,9 +1,12 @@
 package com.stonx.swipeclean
 
+import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.widget.Toast
 import android.net.Uri
 import android.view.TextureView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxScope
@@ -27,6 +30,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.media3.exoplayer.SeekParameters
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.absolutePadding
@@ -74,6 +78,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -86,6 +91,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -118,8 +126,34 @@ fun FeedScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var showMove by remember { mutableStateOf(false) }
     var showShareOptions by remember { mutableStateOf(false) }
+    var fullscreen by remember { mutableStateOf(false) }
+
+    val activeItem = state.currentItem
+    LaunchedEffect(activeItem?.path, activeItem?.isVideo) {
+        if (activeItem == null || !activeItem.isVideo) fullscreen = false
+    }
+
+    val activity = ctx as? Activity
+    DisposableEffect(fullscreen) {
+        if (fullscreen && activity != null) {
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            val win = activity.window
+            val ctrl = WindowCompat.getInsetsController(win, win.decorView)
+            ctrl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            ctrl.hide(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose {
+            if (fullscreen && activity != null) {
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                val win = activity.window
+                val ctrl = WindowCompat.getInsetsController(win, win.decorView)
+                ctrl.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
 
     if (state.filter != CategoryKey.All) BackHandler(onBack = backFromCategory)
+    BackHandler(enabled = fullscreen) { fullscreen = false }
 
     LaunchedEffect(pager) {
         snapshotFlow { pager.currentPage }.collect { state.current = it }
@@ -149,16 +183,23 @@ fun FeedScreen(
                 state = pager,
                 key = { state.items.getOrNull(it)?.path ?: it },
                 beyondViewportPageCount = 1,
+                userScrollEnabled = !fullscreen,
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
                 state.items.getOrNull(page)?.let { item ->
-                    FeedPage(item, active = page == pager.settledPage, onLike = { state.like(item.path) })
+                    FeedPage(
+                        item = item,
+                        active = page == pager.settledPage,
+                        fullscreen = fullscreen,
+                        onToggleFullscreen = { fullscreen = !fullscreen },
+                        onLike = { state.toggleLike(item.path) },
+                    )
                 }
             }
         }
 
         // ---- top bar ----
-        Box(Modifier.fillMaxWidth().safeDrawingPadding().padding(horizontal = 12.dp)) {
+        if (!fullscreen) Box(Modifier.fillMaxWidth().safeDrawingPadding().padding(horizontal = 12.dp)) {
             Text(
                 "Stonx Reel",
                 color = Color.White,
@@ -246,7 +287,7 @@ fun FeedScreen(
         }
 
         // ---- side buttons, on the physical right like TikTok ----
-        if (!state.loading) {
+        if (!state.loading && !fullscreen) {
             Column(
                 Modifier
                     .align(AbsoluteAlignment.BottomRight)
@@ -366,28 +407,70 @@ internal val CommentIcon: ImageVector = ImageVector.Builder("comment", 24.dp, 24
     )
     .build()
 
+/** Phone outline with a rotation arrow, matching TikTok's fullscreen toggle icon. */
+private val RotateScreenIcon: ImageVector = ImageVector.Builder("rotate_screen", 24.dp, 24.dp, 24f, 24f)
+    .addPath(
+        addPathNodes(
+            "M6,4h6a2,2 0 0,1 2,2v12a2,2 0 0,1 -2,2H6a2,2 0 0,1 -2,-2V6a2,2 0 0,1 2,-2z" +
+                "M6.2,5.8h5.6a0.4,0.4 0 0,1 0.4,0.4v11.6a0.4,0.4 0 0,1 -0.4,0.4H6.2a0.4,0.4 0 0,1 -0.4,-0.4V6.2a0.4,0.4 0 0,1 0.4,-0.4z"
+        ),
+        fill = SolidColor(Color.White),
+        pathFillType = PathFillType.EvenOdd,
+    )
+    .addPath(
+        addPathNodes(
+            "M15.8,5.2c2.6,0.4 4.6,2.6 4.7,5.3h1.3l-2.1,2.5l-2.1,-2.5h1.3c-0.1,-1.8 -1.4,-3.3 -3.1,-3.7z"
+        ),
+        fill = SolidColor(Color.White),
+        pathFillType = PathFillType.NonZero,
+    )
+    .build()
+
 /**
  * One page of the feed. Gestures, like TikTok:
  * tap = pause/play (videos), double tap = like (with a heart where you tapped),
  * hold on the left or right edge = 2× speed while held (videos).
  */
 @Composable
-private fun FeedPage(item: MediaItem, active: Boolean, onLike: () -> Unit) {
+private fun FeedPage(
+    item: MediaItem,
+    active: Boolean,
+    fullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
+    onLike: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     var paused by remember(item.path) { mutableStateOf(false) }
     var fast by remember(item.path) { mutableStateOf(false) }
     var heartAt by remember(item.path) { mutableStateOf<Offset?>(null) }
     var heartKey by remember(item.path) { mutableIntStateOf(0) }
     var seekReq by remember(item.path) { mutableStateOf<SeekRequest?>(null) }
+    var fsTapSeq by remember(item.path) { mutableIntStateOf(0) }
+    var fsControls by remember(item.path, fullscreen) { mutableStateOf(fullscreen) }
     val playing = item.isVideo && active
+
+    LaunchedEffect(fullscreen, paused, fsTapSeq) {
+        if (fullscreen) {
+            fsControls = true
+            if (!paused) {
+                delay(3000)
+                fsControls = false
+            }
+        }
+    }
 
     val gestures: @Composable () -> Unit = {
         Box(
             Modifier
                 .fillMaxSize()
-                .pointerInput(item.path, playing) {
+                .pointerInput(item.path, playing, fullscreen) {
                     detectTapGestures(
-                        onTap = { if (playing) paused = !paused },
+                        onTap = {
+                            if (playing) {
+                                paused = !paused
+                                if (fullscreen) fsTapSeq++
+                            }
+                        },
                         onDoubleTap = { o ->
                             val left = o.x < size.width * 0.3f
                             val right = o.x > size.width * 0.7f
@@ -420,7 +503,16 @@ private fun FeedPage(item: MediaItem, active: Boolean, onLike: () -> Unit) {
 
     Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
         if (playing) {
-            FeedVideo(item.path, paused, fast, seekReq, gestures)
+            FeedVideo(
+                path = item.path,
+                paused = paused,
+                fast = fast,
+                seekReq = seekReq,
+                fullscreen = fullscreen,
+                showFsControls = !fullscreen || fsControls || paused,
+                onToggleFullscreen = onToggleFullscreen,
+                overlay = gestures,
+            )
         } else {
             AsyncImage(
                 model = File(item.path),
@@ -459,7 +551,7 @@ private fun FeedPage(item: MediaItem, active: Boolean, onLike: () -> Unit) {
                     modifier = Modifier.padding(start = 8.dp).size(16.dp).graphicsLayer { scaleX = -1f },
                 )
             }
-        } else Column(
+        } else if (!fullscreen) Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
@@ -536,6 +628,9 @@ private fun FeedVideo(
     paused: Boolean,
     fast: Boolean,
     seekReq: SeekRequest?,
+    fullscreen: Boolean,
+    showFsControls: Boolean,
+    onToggleFullscreen: () -> Unit,
     overlay: @Composable () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -565,7 +660,10 @@ private fun FeedVideo(
         val listener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
-                    ratio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                    val rot = videoSize.unappliedRotationDegrees
+                    val w = if (rot == 90 || rot == 270) videoSize.height else videoSize.width
+                    val h = if (rot == 90 || rot == 270) videoSize.width else videoSize.height
+                    ratio = w * videoSize.pixelWidthHeightRatio / h
                 }
             }
 
@@ -580,7 +678,7 @@ private fun FeedVideo(
         }
     }
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         AndroidView(
             factory = { c -> TextureView(c).also { player.setVideoTextureView(it) } },
             modifier = if (ratio > 0f) Modifier.aspectRatio(ratio) else Modifier.fillMaxSize(),
@@ -594,10 +692,50 @@ private fun FeedVideo(
             )
         }
         overlay()
-        SeekBar(
-            player,
-            Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 2.dp),
-        )
+        // TikTok-style fullscreen pill shown right underneath landscape videos only.
+        if (!fullscreen && ratio > 1.05f) {
+            val videoH = (maxWidth / ratio).coerceAtMost(maxHeight)
+            val btnTop = ((maxHeight + videoH) / 2 + 16.dp).coerceAtMost((maxHeight - 130.dp).coerceAtLeast(16.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = btnTop)
+                    .clip(CircleShape)
+                    .background(Color(0xCC1E1E22))
+                    .border(1.dp, Color(0x33FFFFFF), CircleShape)
+                    .clickable(onClick = onToggleFullscreen)
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+            ) {
+                Icon(RotateScreenIcon, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Text("شاشة كاملة", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+        if (fullscreen && showFsControls) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .safeDrawingPadding()
+                    .padding(14.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x991E1E22))
+                    .border(1.dp, Color(0x33FFFFFF), CircleShape)
+                    .clickable(onClick = onToggleFullscreen)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Icon(RotateScreenIcon, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Text("تصغير", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+        if (showFsControls) {
+            SeekBar(
+                player,
+                Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 2.dp),
+            )
+        }
     }
 }
 
