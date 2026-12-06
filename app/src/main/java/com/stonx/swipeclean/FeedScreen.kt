@@ -117,6 +117,7 @@ fun FeedScreen(
     var showSearch by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var showMove by remember { mutableStateOf(false) }
+    var showShareOptions by remember { mutableStateOf(false) }
 
     if (state.filter != CategoryKey.All) BackHandler(onBack = backFromCategory)
 
@@ -269,7 +270,10 @@ fun FeedScreen(
                 ) { showNotes = true }
 
                 SideButton(Icons.Filled.Share, "مشاركة", enabled = item != null) {
-                    item?.let { shareFile(ctx, it) }
+                    item?.let {
+                        val hasNotes = state.notes[it.path].orEmpty().any { n -> n.text.isNotBlank() }
+                        if (hasNotes) showShareOptions = true else shareFile(ctx, it)
+                    }
                 }
 
                 SideButton(
@@ -306,6 +310,7 @@ fun FeedScreen(
         val sheetItem = state.currentItem
         CommentsSheet(state, sheetItem, visible = showNotes && sheetItem != null) { showNotes = false }
         MoveSheet(state, sheetItem, visible = showMove && sheetItem != null) { showMove = false }
+        ShareOptionsSheet(state, sheetItem, visible = showShareOptions && sheetItem != null) { showShareOptions = false }
         CommentSearch(state, visible = showSearch) { showSearch = false }
     }
 }

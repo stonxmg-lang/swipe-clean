@@ -14,17 +14,21 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -43,6 +47,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -60,6 +65,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -73,6 +79,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -288,8 +295,126 @@ private fun copy(ctx: Context, text: String) {
     Toast.makeText(ctx, "تم نسخ التعليق", Toast.LENGTH_SHORT).show()
 }
 
-/** Opens Android's share menu for the file. */
-fun shareFile(ctx: Context, item: MediaItem) {
+@Composable
+fun BoxScope.ShareOptionsSheet(state: FeedState, item: MediaItem?, visible: Boolean, onDismiss: () -> Unit) {
+    if (visible) BackHandler(onBack = onDismiss)
+
+    AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.matchParentSize()) {
+        Box(
+            Modifier.fillMaxSize().background(Color(0x66000000))
+                .clickable(remember { MutableInteractionSource() }, null, onClick = onDismiss)
+        )
+    }
+    AnimatedVisibility(
+        visible,
+        enter = slideInVertically { it },
+        exit = slideOutVertically { it },
+        modifier = Modifier.align(Alignment.BottomCenter),
+    ) {
+        if (item != null) ShareOptionsBody(state, item, onDismiss)
+    }
+}
+
+@Composable
+private fun ShareOptionsBody(state: FeedState, item: MediaItem, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val comments = state.notes[item.path].orEmpty().map { it.text.trim() }.filter { it.isNotEmpty() }
+    val attachedText = comments.joinToString("\n")
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(SheetBg, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+            .clickable(remember { MutableInteractionSource() }, null) {}
+            .navigationBarsPadding()
+            .padding(bottom = 16.dp)
+    ) {
+        Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Text(
+                "مشاركة الملف",
+                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                modifier = Modifier.align(Alignment.Center),
+            )
+            IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterEnd)) {
+                Icon(Icons.Filled.Close, "إغلاق", tint = Color.Gray)
+            }
+        }
+        HorizontalDivider(color = Color(0x22FFFFFF))
+
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (attachedText.isNotEmpty()) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(BubbleBg, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        "${comments.size} تعليق مرفق:",
+                        color = Color(0xFF9FA0A6),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        attachedText,
+                        color = Color.White,
+                        fontSize = 13.5.sp,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Accent)
+                    .clickable {
+                        onDismiss()
+                        shareFile(ctx, item, attachedText)
+                    }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(CommentIcon, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("مشاركة مع التعليقات", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("إرفاق التعليقات كنص مع الملف", color = Color(0xE6FFFFFF), fontSize = 12.sp)
+                }
+            }
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(FieldBg)
+                    .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(14.dp))
+                    .clickable {
+                        onDismiss()
+                        shareFile(ctx, item)
+                    }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(Icons.Filled.Share, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("مشاركة بدون التعليقات", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("إرسال الملف فقط", color = Color(0xFF9FA0A6), fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+/** Opens Android's share menu for the file, optionally attaching comment text. */
+fun shareFile(ctx: Context, item: MediaItem, text: String? = null) {
     val file = File(item.path)
     val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
     val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase())
@@ -298,5 +423,9 @@ fun shareFile(ctx: Context, item: MediaItem) {
         .setType(mime)
         .putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val noteText = text?.trim().orEmpty()
+    if (noteText.isNotEmpty()) {
+        send.putExtra(Intent.EXTRA_TEXT, noteText)
+    }
     ctx.startActivity(Intent.createChooser(send, "مشاركة").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
