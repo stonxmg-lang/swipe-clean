@@ -1,11 +1,11 @@
 {
-  "name": "STONX Watch Room",
-  "short_name": "Watch Room",
-  "description": "Two-person synchronized video watch room with live chat",
+  "name": "سينما فرز",
+  "short_name": "سينما فرز",
+  "description": "شاهدوا نفس الفيلم في نفس الثانية، بث مباشر من جهاز لجهاز بجودته الأصلية مع شات وتفاعل",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#07080b",
-  "theme_color": "#07080b",
+  "background_color": "#101012",
+  "theme_color": "#101012",
   "icons": [
     {
       "src": "/favicon-32x32.png",

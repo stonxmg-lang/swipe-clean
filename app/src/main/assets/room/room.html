@@ -3,17 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#000000">
-<meta name="build" content="b20261120u">
-<title>STONX · غرفة مشاهدة</title>
+<meta name="theme-color" content="#101012">
+<meta name="build" content="b20261206f">
+<title>سينما فرز · غرفة مشاهدة</title>
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="STONX Watch Room">
-<meta property="og:title" content="تعالى نتفرج سوا 🎬">
-<meta property="og:description" content="غرفة مشاهدة: نفس الفيلم في نفس الثانية، من جهاز لجهاز، بشات وتفاعل — لحد 5 أشخاص.">
-<meta property="og:image" content="https://stonx-watch-room.vercel.app/og.jpg">
+<meta property="og:site_name" content="سينما فرز">
+<meta property="og:title" content="تعالى نتفرج سوا 🎬 — سينما فرز">
+<meta property="og:description" content="شاهدوا نفس الفيلم في نفس الثانية، بث مباشر من جهاز لجهاز بجودته الأصلية مع شات وتفاعل — تسع حتى __MAX__ أشخاص.">
+<meta property="og:image" content="__OG_IMAGE__">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="غرفة مشاهدة: نفس الفيلم في نفس الثانية، من جهاز لجهاز، بشات وتفاعل — لحد 5 أشخاص.">
+<meta name="twitter:title" content="تعالى نتفرج سوا 🎬 — سينما فرز">
+<meta name="twitter:description" content="شاهدوا نفس الفيلم في نفس الثانية، بث مباشر من جهاز لجهاز بجودته الأصلية مع شات وتفاعل — تسع حتى __MAX__ أشخاص.">
+<meta name="twitter:image" content="__OG_IMAGE__">
+<meta name="description" content="شاهدوا نفس الفيلم في نفس الثانية، بث مباشر من جهاز لجهاز بجودته الأصلية مع شات وتفاعل — تسع حتى __MAX__ أشخاص.">
+<script>
+try {
+  var _r = ((location.pathname.match(/\/r\/([a-z0-9]{4,12})/i) || [])[1] || '').toLowerCase();
+  if (sessionStorage.getItem('wr_autojoin') || (_r && (localStorage.getItem('wr2_own_' + _r) || localStorage.getItem('farz_k_' + _r)))) {
+    document.documentElement.classList.add('auto-enter');
+  }
+} catch (e) {}
+</script>
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
@@ -25,12 +36,14 @@
 <link rel="preconnect" href="https://res.cloudinary.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#07080b; --fg:#eef0f3; --mut:#8a909c; --acc:#38e07b; --red:#ff3b4e; --line:#1f232c; --card:#111319ee; }
+  :root { --bg:#101012; --fg:#eef0f3; --mut:#8e94a0; --acc:#38e07b; --farz:#fe2c55; --farz2:#a3213d; --red:#ff3b4e; --line:#26262b; --card:#18181cee; }
   * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:#000; color:var(--fg); font-family:Cairo,system-ui,sans-serif; overflow:hidden; }
   button { font:inherit; color:inherit; }
-  video { position:fixed; inset:0; width:100%; height:100%; object-fit:contain; background:#000; opacity:0; transition:opacity .2s; }
-  video.on { opacity:1; }
+  video { position:fixed; inset:0; width:100%; height:100%; object-fit:contain; background:#000; opacity:0; pointer-events:none; transition:opacity .2s; }
+  video.on { opacity:1; pointer-events:auto; }
+  video::-webkit-media-controls { display:none !important; }
+  .auto-enter .gate { display:none !important; }
 
   .top { position:fixed; top:0; inset-inline:0; z-index:5; display:flex; align-items:center; gap:8px; padding:max(12px,env(safe-area-inset-top)) 12px 34px;
          background:linear-gradient(#000d,#0000); transition:opacity .35s; }
@@ -77,11 +90,31 @@
   .idle .top, .idle .bar { opacity:0; pointer-events:none; } .idle { cursor:none; }
 
   .layer { position:fixed; inset:0; z-index:8; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; text-align:center; padding:24px; }
-  .gate { z-index:20; background:radial-gradient(circle at 50% 35%, #12201a 0%, #07080b 65%); }
-  .gate h1 { font-size:clamp(24px,7vw,42px); font-weight:800; }
-  .gate p, .layer p { color:var(--mut); max-width:430px; line-height:1.8; }
-  .gate input { font:inherit; width:100%; max-width:320px; background:#0b0d12; border:1px solid var(--line); color:var(--fg); border-radius:14px; padding:13px; text-align:center; }
-  .btn { font-weight:800; font-size:17px; padding:13px 30px; border-radius:99px; border:0; background:var(--acc); color:#04140a; cursor:pointer; }
+  .gate { z-index:20; background:radial-gradient(circle at 50% 18%, #2a1019 0%, #101012 52%, #07080b 100%); overflow-y:auto; }
+  .gate-card { width:min(400px,100%); background:#18181ce8; border:1px solid #ffffff16; border-radius:26px; padding:26px 22px 22px;
+               box-shadow:0 24px 64px #000b; backdrop-filter:blur(18px); display:flex; flex-direction:column; align-items:center; gap:14px; }
+  .gate-logo { display:inline-flex; align-items:center; gap:9px; padding:6px 14px 6px 10px; border-radius:99px;
+               background:#fe2c551f; border:1px solid #fe2c5548; color:#ff879e; font-weight:800; font-size:12.5px; }
+  .gate-logo svg { width:20px; height:20px; flex:none; }
+  .gate h1 { font-size:clamp(24px,6.5vw,32px); font-weight:800; line-height:1.25; margin-top:2px; }
+  .gate p, .layer p { color:var(--mut); max-width:430px; line-height:1.75; font-size:14px; }
+  .gate-chips { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin:2px 0 4px; }
+  .gate-chips span { font-size:11.5px; font-weight:700; color:#d2d6df; background:#ffffff0d; border:1px solid #ffffff12; padding:5px 10px; border-radius:99px; }
+  .gate-field { width:100%; text-align:start; display:flex; flex-direction:column; gap:7px; margin-top:4px; }
+  .gate-field label { font-size:12.5px; font-weight:700; color:#cfd3da; padding-inline:4px; }
+  .gate input { font:inherit; width:100%; height:52px; background:#26262b; border:1.5px solid #ffffff18; color:#fff; border-radius:16px;
+                padding:0 16px; font-size:16px; outline:none; transition:border-color .2s, box-shadow .2s; }
+  .gate input:focus { border-color:var(--farz); box-shadow:0 0 0 3px #fe2c5533; }
+  .gate input.bad { border-color:#ff4d6d; box-shadow:0 0 0 3px #ff4d6d2e; }
+  .gate-err { min-height:18px; font-size:12px; font-weight:700; color:#ff748c; padding-inline:4px; display:none; }
+  .gate-err.show { display:block; }
+  .btn { font-weight:800; font-size:16px; padding:13px 28px; border-radius:99px; border:0; background:var(--acc); color:#04140a; cursor:pointer; }
+  .btn.join-btn { width:100%; height:52px; border-radius:16px; padding:0 20px; display:inline-flex; align-items:center; justify-content:center; gap:9px;
+                  background:linear-gradient(135deg, #fe2c55 0%, #e01e46 100%); color:#fff; font-size:16.5px;
+                  box-shadow:0 10px 28px #fe2c5540; transition:transform .12s, filter .15s; margin-top:2px; }
+  .btn.join-btn:active { transform:scale(.98); filter:brightness(.94); }
+  .btn.join-btn svg { width:20px; height:20px; fill:currentColor; flex:none; }
+  [dir=rtl] .btn.join-btn svg { transform:scaleX(-1); }
   .btn.sec { background:#1d212a; color:var(--fg); border:1px solid var(--line); }
   .btn:disabled { opacity:.6; }
   .msg { background:#000b; display:none; pointer-events:none; } .msg.show { display:flex; } .msg .btn { pointer-events:auto; }
@@ -240,12 +273,12 @@
 </style>
 </head>
 <body>
-<video id="vA" playsinline webkit-playsinline preload="auto"></video>
-<video id="vB" playsinline webkit-playsinline preload="auto"></video>
+<video id="vA" playsinline webkit-playsinline preload="auto" poster="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="></video>
+<video id="vB" playsinline webkit-playsinline preload="auto" poster="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="></video>
 <div class="buffer" id="buffer"><div class="spin"></div></div>
 
 <div class="top">
-  <span class="brand">STONX</span>
+  <span class="brand" data-i18n="brandShort">فرز</span>
   <span class="title" id="title" data-i18n="roomTitle">غرفة مشاهدة</span>
   <span class="pill live off" id="live"><i></i><span id="liveTxt" data-i18n="waitingPill">مستني</span></span>
   <span class="pill" id="netPill" style="display:none;cursor:default"></span>
@@ -301,11 +334,30 @@
 <div class="recap" id="recap"><img id="recapImg" alt=""><div class="row"><button class="yes" id="recapShare"></button><button class="sec2" id="recapSave"></button><button class="sec2" id="recapClose">✕</button></div></div>
 
 <div class="layer gate" id="gate">
-  <span class="brand">STONX · WATCH TOGETHER</span>
-  <h1 id="gateTitle" data-i18n="roomTitle">غرفة مشاهدة</h1>
-  <p id="gateSub" data-i18n="gateSub">الفيلم بيروح من جهاز لجهاز مباشرة، وكلكم بتشوفوا نفس اللقطة في نفس الثانية.</p>
-  <input id="nameIn" placeholder="اسمك" data-i18n-ph="namePh" maxlength="24">
-  <button class="btn" id="joinBtn" data-i18n="joinBtn">ادخل الغرفة ▶</button>
+  <div class="gate-card">
+    <span class="gate-logo">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="6" y="2" width="12" height="14" rx="2.5" fill="#5a1a28"/>
+        <rect x="4.5" y="5" width="15" height="15" rx="3" fill="#a3213d"/>
+        <rect x="3" y="8" width="18" height="14" rx="3.5" fill="#fe2c55"/>
+        <path d="M10 11.5v7l6-3.5z" fill="#fff"/>
+      </svg>
+      <span data-i18n="gateBadge">سينما فرز</span>
+    </span>
+    <h1 id="gateTitle" data-i18n="roomTitle">غرفة مشاهدة</h1>
+    <p id="gateSub" data-i18n="gateSub">نفس الفيلم في نفس الثانية، بث مباشر من جهاز لجهاز وبجودته الأصلية.</p>
+    <div class="gate-chips" id="gateChips">
+      <span data-i18n="gateCap">👥 لحد 5 أشخاص</span>
+      <span data-i18n="gateQuality">🎬 جودة أصلية</span>
+      <span data-i18n="gateChat">💬 شات وتفاعل</span>
+    </div>
+    <div class="gate-field" id="gateField">
+      <label for="nameIn" data-i18n="gateNameLabel">اسمك للانضمام (هيظهر للأعضاء في الشات)</label>
+      <input id="nameIn" placeholder="اكتب اسمك هنا…" data-i18n-ph="namePh" maxlength="24" autocomplete="name">
+      <span class="gate-err" id="nameErr" data-i18n="gateNameErr">اكتب اسمك الأول عشان تدخل الغرفة</span>
+    </div>
+    <button class="btn join-btn" id="joinBtn"><span data-i18n="joinBtn">دخول الغرفة</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5v3H3v4h7v3zm9-14h-7v2h7v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2z"/></svg></button>
+  </div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="fx" id="fx"></div>
@@ -351,9 +403,14 @@ const titleOf = () => (room.title && room.title !== 'غرفة مشاهدة' ? ro
 // takes over again as soon as they're back. Anyone else who opens the link waits in "requests" until let in.
 const hadState = !!store.get(SKEY);
 const approved = (c) => !!c && (c === room.owner || (room.ok || []).includes(c));
+const HAS_PRESET = false;
+const isOwnerDevice = () => !!(store.get('wr2_own_' + roomId) || store.get('farz_k_' + roomId));
+let roomSynced = isOwnerDevice();
+let presetPending = isOwnerDevice() && HAS_PRESET;
 const isBoss = () => !!room.owner && (cid === room.owner || cid === room.boss);
-// choosing or removing the movie is for the owner, or whoever stands in while the owner is away
-const canManage = () => !room.owner || isBoss();
+// choosing or removing the movie is strictly for the Farz owner; never shown to guests joining via link
+const canManage = () => isOwnerDevice() || (roomSynced && !!room.owner && isBoss());
+const canPick = () => isOwnerDevice();
 // someone turned away recently: until when (older rooms stored just the time)
 const noUntil = (c) => { const x = (room.no || {})[c]; return !x ? 0 : typeof x === 'number' ? x : +x.until || 0; };
 // the owner can hide who's who from regular members: they see a count, plain public chat, no names, no @
@@ -637,11 +694,11 @@ function applyRoom(next, from) {
   if (!isMaster) for (const p of live()) if (p.id !== MASTER_ID && room.owner && !approved(p.cid)) { peers.delete(p.id); try { p.ctl && p.ctl.close(); } catch (e) {} try { p.dat && p.dat.close(); } catch (e) {} refreshConn(); }
   if (isBoss()) for (const r of room.req || []) if (!oldReq.has(r.cid)) { toast(t('wantsIn', { n: r.name })); ding(); }
   setPeerPill();
-  $('title').textContent = $('gateTitle').textContent = titleOf(); document.title = 'STONX · ' + titleOf();
+  $('title').textContent = $('gateTitle').textContent = titleOf(); document.title = t('brandShort') + ' · ' + titleOf();
   if (movieChanged) {
     for (const [k, u] of urls) if (typeof k === 'number') URL.revokeObjectURL(u);
     urls.clear(); trims.clear(); loaded = [null, null]; inflight.clear(); waitSince.clear(); mem.clear(); lateState = 0; srvFail.clear();
-    vids.forEach((v) => { v.removeAttribute('src'); v.load(); });
+    vids.forEach((v) => { v.classList.remove('on'); v.removeAttribute('src'); v.load(); });
     const keep = room.movie ? room.movie.id : '\u0000';
     idb.keys().then((ks) => Promise.all(ks.filter((k) => !String(k).includes(keep)).map((k) => idb.del(k)))).catch(() => {}).then(loadHave).then(pumpWants);
   }
@@ -924,8 +981,8 @@ async function connect() {
   const old = [...peers.values()]; peers.clear(); inflight.clear();
   old.forEach((p) => { try { p.ctl && p.ctl.close(); } catch (e) {} try { p.dat && p.dat.close(); } catch (e) {} });
   refreshConn();
-  // try to own the room (master); if someone already does, join them. Someone who isn't let in never holds the room.
-  const mayHost = !room.owner || approved(cid);
+  // try to own the room (master); a guest joining via link never seizes the room before hearing from the owner
+  const mayHost = isOwnerDevice() || (!!room.owner && approved(cid));
   const asMaster = !mayHost ? null : await new Promise((resolve) => {
     const p = new Peer(MASTER_ID, peerOpts());
     p.on('open', () => resolve(p));
@@ -934,6 +991,7 @@ async function connect() {
   if (asMaster === 'err') { $('memBtn').textContent = t('connecting'); return setTimeout(connect, 4000); }
   if (asMaster) {
     peer = asMaster; isMaster = true;
+    if (isOwnerDevice()) roomSynced = true;
     if (!room.owner && hadState) { room.owner = cid; room.ok = [...new Set([...(room.ok || []), ...Object.keys(known)])]; saveRoom(); }   // a room from before owners existed
     if (offset && room.startedAt) { room.startedAt -= offset; saveRoom(); }  // re-express times on my own clock
     offset = 0;
@@ -1012,9 +1070,9 @@ function onCtl(m, p, c) {
   }
   // the master tells everyone who's here; of each pair, the one with the smaller id makes the call (so nobody calls twice)
   if (m.t === 'peers') { if (!isMaster && Array.isArray(m.ids) && peer) m.ids.forEach((id) => typeof id === 'string' && peer.id < id && linkTo(id)); return; }
-  if (m.t === 'room') { if (p.id === MASTER_ID && !isMaster) { undeny(); waiting = false; applyRoom(m.room); pumpWants(); } return; }
-  if (m.t === 'wait') { if (p.id === MASTER_ID && !isMaster) { undeny(); goWait(); } return; }
-  if (m.t === 'ok') { if (p.id === MASTER_ID && waiting) { waiting = false; toast(t('accepted')); } return; }
+  if (m.t === 'room') { if (p.id === MASTER_ID && !isMaster) { roomSynced = true; undeny(); waiting = false; applyRoom(m.room); pumpWants(); tick(); } return; }
+  if (m.t === 'wait') { if (p.id === MASTER_ID && !isMaster) { roomSynced = true; undeny(); goWait(); tick(); } return; }
+  if (m.t === 'ok') { if (p.id === MASTER_ID && waiting) { roomSynced = true; waiting = false; toast(t('accepted')); tick(); } return; }
   if (m.t === 'ask') { if ((m.what === 'pause' || m.what === 'play') && canCtl(cid) && room.lockCtl) showAsk(p, m.what); return; }
   if (m.t === 'note') { if (typeof m.key === 'string' && /^\w+$/.test(m.key)) toast(t(m.key)); else if (typeof m.text === 'string') toast(m.text.slice(0, 80)); return; }
   if (m.t === 'act') { if (isMaster) handleAct(m, p); return; }
@@ -1202,8 +1260,8 @@ const trims = new Map();
 function tidyUrls(c) {
   for (const [k, u] of urls) if (typeof k === 'number' && (k < c - 1 || k > c + 2) && !loaded.includes(u)) { URL.revokeObjectURL(u); urls.delete(k); }
 }
-function load(k, i) { const u = partUrl(i); if (!u || loaded[k] === u) return; loaded[k] = u; vids[k].src = u; vids[k].load(); }
-function show(k) { active = k; vids.forEach((v, i) => { v.classList.toggle('on', i === k); if (i !== k) { v.pause(); v.muted = true; } }); applyVolume(); }
+function load(k, i) { const u = partUrl(i); if (!u || loaded[k] === u) return; loaded[k] = u; vids[k].src = u; vids[k].load(); if (k === active) vids[k].classList.add('on'); }
+function show(k) { active = k; vids.forEach((v, i) => { v.classList.toggle('on', i === k && !!loaded[i]); if (i !== k) { v.pause(); v.muted = true; } }); applyVolume(); }
 function applyVolume() { const v = vids[active]; v.volume = volume; v.muted = muted; $('volIcon').style.opacity = muted ? 0.4 : 1; }
 function message(h, p, icon, btn, btn2) {
   $('msgH').textContent = h || ''; $('msgP').textContent = p || ''; $('msgIcon').innerHTML = icon || '';
@@ -1211,7 +1269,16 @@ function message(h, p, icon, btn, btn2) {
   const b2 = $('msgBtn2'); if (btn2) { b2.style.display = ''; b2.textContent = btn2.text; b2.onclick = btn2.fn; } else b2.style.display = 'none';
   $('msg').classList.toggle('show', !!h);
 }
-function showFatal(h, p) { joined = false; $('gate').style.display = 'flex'; $('gateTitle').textContent = h; $('gateSub').textContent = p; $('nameIn').style.display = 'none'; $('joinBtn').style.display = 'none'; }
+function showFatal(h, p) {
+  joined = false;
+  document.documentElement.classList.remove('auto-enter');
+  $('gate').style.display = 'flex';
+  $('gateTitle').textContent = h;
+  $('gateSub').textContent = p;
+  $('gateChips').style.display = 'none';
+  $('gateField').style.display = 'none';
+  $('joinBtn').style.display = 'none';
+}
 function setBuffering(on) {
   myBuffering = on;
   $('buffer').classList.toggle('show', on);
@@ -1279,15 +1346,16 @@ function tick() {
     } else pill('netPill', have.size >= n ? t('youHaveAll') : (srvBusy.size ? `⬇ ${mbs(rate)}MB/s · ` : '⬇ ') + `${Math.round((have.size / n) * 100)}%`);
   } else pill('netPill', '');
 
-  if (!room.movie && (prepInfo || (peerPrep && connected))) {
-    vids.forEach((v) => v.pause()); setBuffering(false);
-    const pp = prepInfo || peerPrep;
-    return message(prepInfo ? t('prepMine', { n: pp.name }) : t('prepOther', { w: pp.who || t('someone'), n: pp.name }),
-      t('prepLong', { p: pp.pct }), '<div class="spin"></div>');
-  }
   if (!room.movie) {
-    vids.forEach((v) => v.pause()); setBuffering(false);
-    if (!canManage()) return message(t('roomReady'), t('waitPick'));
+    vids.forEach((v) => { v.pause(); v.classList.remove('on'); }); setBuffering(false);
+    if (!isOwnerDevice() && !roomSynced) return message(t('joiningT'), t('joiningP'), '<div class="spin"></div>');
+    if (presetPending || prepInfo || (peerPrep && connected)) {
+      const pp = prepInfo || (connected ? peerPrep : null);
+      if (pp) return message(prepInfo ? t('prepMine', { n: pp.name }) : t('prepOther', { w: pp.who || t('someone'), n: pp.name }),
+        t('prepLong', { p: pp.pct }), '<div class="spin"></div>');
+      return message(t('prepMovie'), t('fewSecs'), '<div class="spin"></div>');
+    }
+    if (!canPick()) return message(t('roomReady'), t('waitPick'));
     return message(t('roomReady'), connected ? t('pickMine') : t('sendLink'), '', { text: t('pickMovie'), fn: () => $('pickBtn').click() });
   }
   if (iAmSource() && !have.size && !preparing) {
@@ -1373,6 +1441,7 @@ $('fsBtn').onclick = () => {
 function syncMenu() {
   const m = canManage();
   $('menuBtn').style.display = m ? '' : 'none'; $('shareTop').style.display = m ? 'none' : '';
+  $('pickBtn').style.display = canPick() ? '' : 'none';
   if (!m) $('menu').classList.remove('show');
   $('namesBtn').classList.toggle('on', !room.hideNames); $('ctlBtn').classList.toggle('on', !room.lockCtl); $('emoBtn').classList.toggle('on', !room.emo);
   const cc = canCtl(cid); $('bar').classList.toggle('locked', !cc); $('seek').disabled = !cc;
@@ -1385,7 +1454,7 @@ $('shareTop').onclick = (e) => { e.stopPropagation(); $('shareBtn').click(); };
 $('menuBtn').onclick = (e) => { e.stopPropagation(); $('members').classList.remove('show'); $('menu').classList.toggle('show'); };
 document.addEventListener('click', (e) => { if (!e.target.closest('.panel')) { $('menu').classList.remove('show'); $('members').classList.remove('show'); } });
 $('pickBtn').onclick = () => {
-  if (!canManage()) return toast(t('onlyMgr'));
+  if (!canPick()) return toast(t('onlyMgr'));
   if (preparing) return toast(t('busyPrep'));
   if (room.movie && !confirm(t('changeAsk'))) return;
   $('menu').classList.remove('show'); delete $('file').dataset.resume; $('file').click();
@@ -1402,7 +1471,7 @@ $('deleteBtn').onclick = async () => {
 // the server says the cinema is closed: stop everything and show it
 addEventListener('farz-closed', () => {
   stopped = true;
-  vids.forEach((v) => { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} });
+  vids.forEach((v) => { try { v.pause(); v.classList.remove('on'); v.removeAttribute('src'); v.load(); } catch (e) {} });
   try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
   showFatal(t('closedT'), t('closedP'));
   kill(peer); peers.clear();
@@ -1480,7 +1549,7 @@ async function recapCanvas() {
   x.direction = rtl ? 'rtl' : 'ltr'; x.textAlign = 'start'; x.textBaseline = 'alphabetic';
   const X0 = rtl ? W - 80 : 80, line = (txt, y, font, color) => { x.font = font; x.fillStyle = color; x.fillText(txt, X0, y, W - 160); };
   try { const im = new Image(); im.src = '/icon-192.webp'; await im.decode(); x.drawImage(im, rtl ? 80 : W - 80 - 120, 70, 120, 120); } catch (e) {}
-  line('STONX · WATCH TOGETHER', 120, F(800, 26), '#8a909c');
+  line(t('gateBadge') + '  ·  FARZ', 120, F(800, 26), '#8a909c');
   const noEmo = (str) => { let o = String(str); for (const e of (window.EMO ? window.EMO.split(o) : [])) o = o.replace(e, ''); return o.replace(/\s+/g, ' ').trim(); };
   line(noEmo(t('recapTitle')), 190, F(800, 44), '#38e07b');
   let nm = st.name || (room.movie && room.movie.name) || ''; x.font = F(800, 72); while (nm.length > 4 && x.measureText(nm).width > W - 160) nm = nm.slice(0, -2);
@@ -1525,7 +1594,7 @@ async function recapCanvas() {
   x.font = F(800, 40); while (who.length > 4 && x.measureText(who).width > W - 160) who = who.slice(0, -2);
   line(who, 1170, F(800, 40), '#ffffff');
   x.font = F(600, 26); x.fillStyle = '#6b717c'; x.textAlign = 'center'; x.direction = 'ltr';
-  const d0 = new Date(); x.fillText('stonx-watch-room.vercel.app  ·  ' + `${d0.getDate()}/${d0.getMonth() + 1}/${d0.getFullYear()}`, W / 2, H - 50);
+  const d0 = new Date(); x.fillText(t('gateBadge') + '  ·  ' + `${d0.getDate()}/${d0.getMonth() + 1}/${d0.getFullYear()}`, W / 2, H - 50);
   return cv;
 }
 const total0 = () => total();
@@ -1537,11 +1606,11 @@ async function openRecap() {
   $('menu').classList.remove('show');
 }
 $('recapShare').onclick = async () => {
-  const f = new File([recapBlob], 'stonx-recap.png', { type: 'image/png' });
-  try { if (navigator.canShare && navigator.canShare({ files: [f] })) return await navigator.share({ files: [f], title: t('recapTitle') }); } catch (e) { if (e && e.name === 'AbortError') return; }
+  const f = new File([recapBlob], 'farz-recap.png', { type: 'image/png' });
+  try { if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [f] }))) return await navigator.share({ files: [f], title: t('recapTitle') }); } catch (e) { if (e && e.name === 'AbortError') return; }
   $('recapSave').click();
 };
-$('recapSave').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(recapBlob); a.download = 'stonx-recap.png'; a.click(); };
+$('recapSave').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(recapBlob); a.download = 'farz-recap.png'; a.click(); };
 $('recapClose').onclick = () => $('recap').classList.remove('show');
 $('recapBtn').onclick = (e) => { e.stopPropagation(); openRecap(); };
 $('recapShare').textContent = t('recapShare'); $('recapSave').textContent = t('recapSave');
@@ -1956,45 +2025,74 @@ setTimeout(checkUpdate, 4000);
 
 // ---------------- join ----------------
 $('nameIn').value = store.get('wr_name') || '';
-$('title').textContent = $('gateTitle').textContent = titleOf(); document.title = 'STONX · ' + titleOf();
+$('nameIn').addEventListener('input', () => { $('nameIn').classList.remove('bad'); $('nameErr').classList.remove('show'); });
+$('title').textContent = $('gateTitle').textContent = titleOf(); document.title = t('brandShort') + ' · ' + titleOf();
 let wakeLockSentinel = null;
 async function keepAwake() { try { if (!wakeLockSentinel || wakeLockSentinel.released) wakeLockSentinel = await navigator.wakeLock.request('screen'); } catch (_) {} }
 async function join() {
-  const name = $('nameIn').value.trim();
-  // a name is required: nobody walks into the cinema as "guest"
-  if (!name) { const el = $('nameIn'); el.style.borderColor = '#ff4d6d'; el.placeholder = t('namePh') + ' *'; el.focus(); return; }
+  const owner = isOwnerDevice();
+  let name = $('nameIn').value.trim();
+  if (!name && owner) name = store.get('wr_name') || t('owner');
+  // a name is required for joining guests: nobody walks into the cinema as "guest"
+  if (!name) {
+    const el = $('nameIn');
+    el.classList.add('bad');
+    $('nameErr').classList.add('show');
+    el.focus();
+    return;
+  }
   store.set('wr_name', name);
   vids.forEach((v) => { v.muted = true; v.play().catch(() => {}); v.pause(); });  // unlock playback inside the tap
-  joined = true; muted = false; show(0);
+  joined = true; muted = false; applyVolume();
   keepAwake(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
   $('gate').style.display = 'none';
   document.body.classList.toggle('muted-me', isMuted(cid));
-  if (!room.owner && store.get('wr2_own_' + roomId)) { room.owner = cid; room.ok = [cid]; saveRoom(); }   // I made this room
+  if (owner && !room.owner) { room.owner = cid; room.ok = [cid]; saveRoom(); }   // I made this room
+  if (owner) presetPending = HAS_PRESET && !room.movie;
+  else { roomSynced = false; presetPending = false; }
+  setPeerPill();
+  tick();
   await loadHave();
   connect();
   presetMovie();
 }
-// Farz: the movie picked in the app before starting the cinema goes on screen as soon as the owner is in charge.
+// Farz: the movie picked in the app before starting the cinema goes on screen immediately once the owner is ready.
 // Only once per movie, so the owner can still change it from inside the room as before.
 async function presetMovie() {
+  if (!isOwnerDevice()) { presetPending = false; return; }
   let done = null;
   for (let i = 0; i < 600 && joined; i++) {
-    await new Promise((r) => setTimeout(r, 1000));
-    if (cid !== room.owner || !isMaster) continue;
     let st = null;
     try { const r = await fetch('/api/room/' + roomId + '/movie', { cache: 'no-store' }); if (r.ok) st = await r.json(); } catch (e) {}
-    if (!st) return;
-    if (st.status === 'error') return toast('⚠️ ' + (st.error || t('problem')));
-    if (st.status !== 'ready') { prepInfo = { name: st.name, pct: Math.round((st.pct || 0) * 100) }; send({ t: 'prep', ...prepInfo }); continue; }
-    if (done === st.mid) return;
+    if (!st) { presetPending = false; tick(); return; }
+    if (st.status === 'error') { presetPending = false; tick(); return toast('⚠️ ' + (st.error || t('problem'))); }
+    if (st.status !== 'ready') {
+      prepInfo = { name: st.name, pct: Math.round((st.pct || 0) * 100) };
+      send({ t: 'prep', ...prepInfo });
+      tick();
+      await new Promise((r) => setTimeout(r, 500));
+      continue;
+    }
+    if (cid !== room.owner || !isMaster) { await new Promise((r) => setTimeout(r, 50)); continue; }
+    if (done === st.mid) { presetPending = false; return; }
     done = st.mid; prepInfo = null; send({ t: 'prep', done: true });
     if (!room.movie || room.movie.id !== st.mid) act('movie', { movie: { id: st.mid, name: st.name, src: SERVER_SRC, parts: st.parts } });
+    presetPending = false;
+    tick();
     return;
   }
+  presetPending = false;
 }
 $('joinBtn').onclick = join;
 $('nameIn').onkeydown = (e) => e.key === 'Enter' && join();
-try { if (sessionStorage.getItem('wr_autojoin') && store.get('wr_name')) { sessionStorage.removeItem('wr_autojoin'); setTimeout(join, 0); } } catch (_) {}
+try {
+  if (sessionStorage.getItem('wr_autojoin') && (store.get('wr_name') || isOwnerDevice())) {
+    sessionStorage.removeItem('wr_autojoin');
+    setTimeout(join, 0);
+  } else if (isOwnerDevice()) {
+    setTimeout(join, 0);
+  }
+} catch (_) {}
 if (!roomId) showFatal(t('badLinkT'), t('badLinkP'));
 setInterval(tick, 300);
 setPeerPill();

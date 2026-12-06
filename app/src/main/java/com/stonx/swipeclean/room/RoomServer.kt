@@ -195,10 +195,19 @@ class RoomServer(
         if (".." in p) return json(403, JSONObject().put("error", "forbidden"))
         val bytes = asset(p) ?: asset("$p.html")?.also { p = "$p.html" } ?: return json(404, JSONObject().put("error", "not found"))
         val ext = p.substringAfterLast('.', "").lowercase()
+        val proto = s.headers["x-forwarded-proto"]?.takeIf { it == "https" || it == "http" } ?: "https"
+        val host = s.headers["host"]
+        val base = publicUrl ?: host?.takeIf { !it.startsWith("localhost") && !it.startsWith("127.0.0.1") }?.let { "$proto://$it" }
+        val ogImage = if (base != null) "$base/og.jpg" else "/og.jpg"
         val body = when (p) {
             // how many people the room takes depends on this phone
-            "/room.html" -> String(bytes).replace("const MAX = 5;", "const MAX = $maxPeople;").toByteArray()
-            "/i18n.js" -> Regex("""(roomFull5|fullP): '([^']*)'""").replace(String(bytes)) {
+            "/room.html" -> String(bytes)
+                .replace("const MAX = 5;", "const MAX = $maxPeople;")
+                .replace("const HAS_PRESET = false;", "const HAS_PRESET = ${preset != null};")
+                .replace("__OG_IMAGE__", ogImage)
+                .replace("__MAX__", maxPeople.toString())
+                .toByteArray()
+            "/i18n.js" -> Regex("""(roomFull5|fullP|sendLink|f1b|gateCap): '([^']*)'""").replace(String(bytes)) {
                 "${it.groupValues[1]}: '${it.groupValues[2].replace(Regex("[5۵]"), maxPeople.toString())}'"
             }.toByteArray()
             else -> bytes
