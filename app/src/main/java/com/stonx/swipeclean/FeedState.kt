@@ -160,11 +160,17 @@ class FeedState(private val repo: MediaRepo) {
         saveCategories()
     }
 
-    /** Moves the file to [c] (out of any other category), or out of its category when null. */
-    fun moveTo(path: String, c: Category?) {
-        if (c == null) assigned.remove(path) else assigned[path] = c.id
+    /** Moves [paths] to [c] (out of any other category), or out of their category when null. */
+    fun moveBatchTo(paths: Collection<String>, c: Category?) {
+        if (paths.isEmpty()) return
+        paths.forEach { path ->
+            if (c == null) assigned.remove(path) else assigned[path] = c.id
+        }
         saveCategories()
     }
+
+    /** Moves the file to [c] (out of any other category), or out of its category when null. */
+    fun moveTo(path: String, c: Category?) = moveBatchTo(listOf(path), c)
 
     private fun renamePath(old: String, new: String) {
         if (old == new) return
@@ -247,6 +253,25 @@ class FeedState(private val repo: MediaRepo) {
         // Same for favorites and categories.
         forgetPaths((assigned.keys + liked.keys).filter { it !in keptHidden && !File(it).exists() })
         loading = false
+    }
+
+    suspend fun deleteBatch(selected: List<MediaItem>): Int {
+        if (selected.isEmpty()) return 0
+        val moved = withContext(Dispatchers.IO) { selected.mapNotNull { repo.moveToTrash(it) } }
+        if (moved.isEmpty()) {
+            say("تعذّر نقل الملفات إلى السلة", ok = false)
+            return 0
+        }
+        val movedPaths = moved.map { it.originalPath }.toSet()
+        items.removeAll { it.path in movedPaths }
+        all.removeAll { it.path in movedPaths }
+        trash.addAll(0, moved)
+        moved.forEach { deleted.addLast(it) }
+        restorable = deleted.size
+        saveTrash()
+        if (moved.size == 1) say("تم النقل إلى سلة المحذوفات", ok = true)
+        else say("تم نقل ${moved.size} ملف إلى سلة المحذوفات", ok = true)
+        return moved.size
     }
 
     suspend fun deleteCurrent() {

@@ -340,7 +340,7 @@ private fun SideButton(
 }
 
 /** Folder with an arrow cut out of it. */
-private val MoveIcon: ImageVector = ImageVector.Builder("move", 24.dp, 24.dp, 24f, 24f)
+internal val MoveIcon: ImageVector = ImageVector.Builder("move", 24.dp, 24.dp, 24f, 24f)
     .addPath(
         addPathNodes(
             "M10,4H4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2h-8l-2,-2z" +

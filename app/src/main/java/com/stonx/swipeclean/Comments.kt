@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -296,7 +297,22 @@ private fun copy(ctx: Context, text: String) {
 }
 
 @Composable
-fun BoxScope.ShareOptionsSheet(state: FeedState, item: MediaItem?, visible: Boolean, onDismiss: () -> Unit) {
+fun BoxScope.ShareOptionsSheet(
+    state: FeedState,
+    item: MediaItem?,
+    visible: Boolean,
+    onShared: () -> Unit = {},
+    onDismiss: () -> Unit,
+) = ShareOptionsSheet(state, listOfNotNull(item), visible, onShared, onDismiss)
+
+@Composable
+fun BoxScope.ShareOptionsSheet(
+    state: FeedState,
+    items: List<MediaItem>,
+    visible: Boolean,
+    onShared: () -> Unit = {},
+    onDismiss: () -> Unit,
+) {
     if (visible) BackHandler(onBack = onDismiss)
 
     AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.matchParentSize()) {
@@ -311,14 +327,16 @@ fun BoxScope.ShareOptionsSheet(state: FeedState, item: MediaItem?, visible: Bool
         exit = slideOutVertically { it },
         modifier = Modifier.align(Alignment.BottomCenter),
     ) {
-        if (item != null) ShareOptionsBody(state, item, onDismiss)
+        if (items.isNotEmpty()) ShareOptionsBody(state, items, onShared, onDismiss)
     }
 }
 
 @Composable
-private fun ShareOptionsBody(state: FeedState, item: MediaItem, onDismiss: () -> Unit) {
+private fun ShareOptionsBody(state: FeedState, items: List<MediaItem>, onShared: () -> Unit, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    val comments = state.notes[item.path].orEmpty().map { it.text.trim() }.filter { it.isNotEmpty() }
+    val comments = items.flatMap { item ->
+        state.notes[item.path].orEmpty().map { it.text.trim() }.filter { it.isNotEmpty() }
+    }
     val attachedText = comments.joinToString("\n")
 
     Column(
@@ -331,7 +349,7 @@ private fun ShareOptionsBody(state: FeedState, item: MediaItem, onDismiss: () ->
     ) {
         Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Text(
-                "مشاركة الملف",
+                if (items.size > 1) "مشاركة ${items.size} ملف" else "مشاركة الملف",
                 color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp,
                 modifier = Modifier.align(Alignment.Center),
             )
@@ -376,7 +394,8 @@ private fun ShareOptionsBody(state: FeedState, item: MediaItem, onDismiss: () ->
                     .background(Accent)
                     .clickable {
                         onDismiss()
-                        shareFile(ctx, item, attachedText)
+                        onShared()
+                        shareFiles(ctx, items, attachedText)
                     }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -385,7 +404,7 @@ private fun ShareOptionsBody(state: FeedState, item: MediaItem, onDismiss: () ->
                 Icon(CommentIcon, null, tint = Color.White, modifier = Modifier.size(22.dp))
                 Column(Modifier.weight(1f)) {
                     Text("مشاركة مع التعليقات", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("إرفاق التعليقات كنص مع الملف", color = Color(0xE6FFFFFF), fontSize = 12.sp)
+                    Text("إرفاق التعليقات كنص مع المشاركة", color = Color(0xE6FFFFFF), fontSize = 12.sp)
                 }
             }
 
@@ -397,7 +416,8 @@ private fun ShareOptionsBody(state: FeedState, item: MediaItem, onDismiss: () ->
                     .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(14.dp))
                     .clickable {
                         onDismiss()
-                        shareFile(ctx, item)
+                        onShared()
+                        shareFiles(ctx, items)
                     }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -406,11 +426,46 @@ private fun ShareOptionsBody(state: FeedState, item: MediaItem, onDismiss: () ->
                 Icon(Icons.Filled.Share, null, tint = Color.White, modifier = Modifier.size(22.dp))
                 Column(Modifier.weight(1f)) {
                     Text("مشاركة بدون التعليقات", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("إرسال الملف فقط", color = Color(0xFF9FA0A6), fontSize = 12.sp)
+                    Text(
+                        if (items.size > 1) "إرسال الملفات فقط" else "إرسال الملف فقط",
+                        color = Color(0xFF9FA0A6),
+                        fontSize = 12.sp,
+                    )
                 }
             }
         }
     }
+}
+
+/** Opens Android's share menu for one or more files, optionally attaching comment text. */
+fun shareFiles(ctx: Context, items: List<MediaItem>, text: String? = null) {
+    if (items.isEmpty()) return
+    if (items.size == 1) {
+        shareFile(ctx, items[0], text)
+        return
+    }
+    val uris = ArrayList<Uri>(items.size)
+    var hasImg = false
+    var hasVid = false
+    for (item in items) {
+        val file = File(item.path)
+        uris.add(FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file))
+        if (item.isVideo) hasVid = true else hasImg = true
+    }
+    val mime = when {
+        hasImg && hasVid -> "*/*"
+        hasVid -> "video/*"
+        else -> "image/*"
+    }
+    val send = Intent(Intent.ACTION_SEND_MULTIPLE)
+        .setType(mime)
+        .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val noteText = text?.trim().orEmpty()
+    if (noteText.isNotEmpty()) {
+        send.putExtra(Intent.EXTRA_TEXT, noteText)
+    }
+    ctx.startActivity(Intent.createChooser(send, "مشاركة").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 /** Opens Android's share menu for the file, optionally attaching comment text. */
