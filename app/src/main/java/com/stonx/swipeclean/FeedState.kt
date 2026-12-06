@@ -27,6 +27,7 @@ class FeedState(private val repo: MediaRepo) {
     var filter by mutableStateOf<CategoryKey>(CategoryKey.All)
         private set
     val trash = mutableStateListOf<TrashEntry>()
+    val vault = mutableStateListOf<VaultEntry>()
 
     /** Page the user is on; kept in sync by the feed screen. */
     var current by mutableIntStateOf(0)
@@ -59,6 +60,7 @@ class FeedState(private val repo: MediaRepo) {
         private set
 
     val trashSize: Long get() = trash.sumOf { it.size }
+    val vaultSize: Long get() = vault.sumOf { it.size }
 
     val currentItem: MediaItem? get() = items.getOrNull(current)
 
@@ -217,6 +219,10 @@ class FeedState(private val repo: MediaRepo) {
             val loaded = repo.loadTrash()
             repo.fixIndexedTrash(loaded).also { if (it != loaded) repo.saveTrash(it) }
         }
+        val v = withContext(Dispatchers.IO) {
+            val loaded = repo.loadVault()
+            repo.fixIndexedVault(loaded).also { if (it != loaded) repo.saveVault(it) }
+        }
         val n = withContext(Dispatchers.IO) { repo.loadNotes() }
         val cats = withContext(Dispatchers.IO) { repo.loadCategories() }
         this.all.clear(); this.all.addAll(all)
@@ -226,17 +232,17 @@ class FeedState(private val repo: MediaRepo) {
         assigned.clear(); assigned.putAll(cats.assign)
         liked.clear(); cats.favorites.forEach { liked[it] = true }
         trash.clear(); trash.addAll(t)
+        vault.clear(); vault.addAll(v)
         notes.clear(); notes.putAll(n)
-        // Comments on files that are neither on the phone nor in the trash (deleted for good,
-        // e.g. by another app) are dropped. Files in the trash keep theirs for a restore.
-        val inTrash = t.map { it.originalPath }.toSet()
-        val orphans = notes.keys.filter { it !in inTrash && !File(it).exists() }
+        // Comments on files that are neither on the phone, trash, nor vault (deleted for good) are dropped.
+        val keptHidden = t.map { it.originalPath }.toSet() + v.map { it.originalPath }.toSet()
+        val orphans = notes.keys.filter { it !in keptHidden && !File(it).exists() }
         if (orphans.isNotEmpty()) {
             orphans.forEach { notes.remove(it) }
             saveNotes()
         }
         // Same for favorites and categories.
-        forgetPaths((assigned.keys + liked.keys).filter { it !in inTrash && !File(it).exists() })
+        forgetPaths((assigned.keys + liked.keys).filter { it !in keptHidden && !File(it).exists() })
         loading = false
     }
 
@@ -305,5 +311,67 @@ class FeedState(private val repo: MediaRepo) {
     private suspend fun saveTrash() {
         val snapshot = trash.toList()
         withContext(Dispatchers.IO) { repo.saveTrash(snapshot) }
+    }
+
+    // ---------- private vault ----------
+
+    fun hasVaultPassword(): Boolean = repo.hasVaultPassword()
+
+    fun setVaultPassword(password: String) = repo.setVaultPassword(password)
+
+    fun verifyVaultPassword(password: String): Boolean = repo.verifyVaultPassword(password)
+
+    suspend fun moveToVault(item: MediaItem): Boolean = moveBatchToVault(listOf(item)) > 0
+
+    suspend fun moveBatchToVault(selected: List<MediaItem>): Int {
+        if (selected.isEmpty()) return 0
+        val moved = withContext(Dispatchers.IO) { selected.mapNotNull { repo.moveToVault(it) } }
+        if (moved.isEmpty()) {
+            say("تعذّر نقل الملف إلى الخزانة الخاصة", ok = false)
+            return 0
+        }
+        val movedPaths = moved.map { it.originalPath }.toSet()
+        items.removeAll { it.path in movedPaths }
+        all.removeAll { it.path in movedPaths }
+        vault.addAll(0, moved)
+        saveVault()
+        if (moved.size == 1) say("تم النقل إلى الخزانة الخاصة 🔒", ok = true)
+        else say("تم نقل ${moved.size} ملف للخزانة الخاصة 🔒", ok = true)
+        return moved.size
+    }
+
+    suspend fun restoreFromVault(entry: VaultEntry): Boolean = restoreBatchFromVault(listOf(entry)) > 0
+
+    suspend fun restoreBatchFromVault(entries: List<VaultEntry>): Int {
+        if (entries.isEmpty()) return 0
+        var count = 0
+        for (entry in entries) {
+            val path = withContext(Dispatchers.IO) { repo.restore(entry) } ?: continue
+            vault.remove(entry)
+            renamePath(entry.originalPath, path)
+            val restored = MediaItem(-1, path, entry.isVideo, entry.date)
+            all.add(0, restored)
+            if (filter == CategoryKey.All || matches(restored, filter)) items.add(0, restored)
+            count++
+        }
+        if (count > 0) saveVault()
+        return count
+    }
+
+    suspend fun deleteFromVaultForever(entries: List<VaultEntry>): Int {
+        if (entries.isEmpty()) return 0
+        val failed = withContext(Dispatchers.IO) { repo.deleteForever(entries) }
+        val gone = entries - failed.toSet()
+        vault.removeAll(gone.toSet())
+        saveVault()
+        val gonePaths = gone.map { it.originalPath }
+        if (gonePaths.map { notes.remove(it) != null }.any { it }) saveNotes()
+        forgetPaths(gonePaths)
+        return gone.size
+    }
+
+    private suspend fun saveVault() {
+        val snapshot = vault.toList()
+        withContext(Dispatchers.IO) { repo.saveVault(snapshot) }
     }
 }

@@ -5,9 +5,14 @@ import android.content.Context
 import android.media.MediaScannerConnection
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 data class MediaItem(
     val id: Long,          // MediaStore id, or -1 when unknown (restored from trash)
@@ -38,21 +43,31 @@ data class TrashEntry(
 )
 
 /** All file work: reading the gallery, moving to / from the app's trash, and permanent delete. */
-/** Trashed files carry this extension so Android never indexes them as photos or videos. */
+/** Trashed / vaulted files carry unindexed extensions so Android never shows them in galleries. */
 private const val TRASH_EXT = ".farztrash"
+private const val VAULT_EXT = ".farzvault"
+private const val PBKDF2_ITERS = 100_000
+
+/** Entry stored inside the private vault (same shape as a trash entry). */
+typealias VaultEntry = TrashEntry
 
 class MediaRepo(private val ctx: Context) {
 
     private val trashDir = File(Environment.getExternalStorageDirectory(), ".FarzTrash")
+    private val vaultDir = File(Environment.getExternalStorageDirectory(), ".FarzVault")
 
-    // Kept next to the trash on shared storage, so it survives reinstalling the app.
+    // Kept next to the hidden folders on shared storage, so they survive reinstalling the app.
     private val trashIndex = File(trashDir, "index.json")
     private val notesFile = File(trashDir, "notes.json")
     private val categoriesFile = File(trashDir, "categories.json")
+    private val vaultIndex = File(vaultDir, "index.json")
+    private val vaultLock = File(vaultDir, "lock.json")
 
     init {
         trashDir.mkdirs()
         File(trashDir, ".nomedia").let { if (!it.exists()) it.createNewFile() }
+        vaultDir.mkdirs()
+        File(vaultDir, ".nomedia").let { if (!it.exists()) it.createNewFile() }
         // Move the index from the old private location (versions 1.0 to 1.2).
         File(ctx.filesDir, "trash.json").let { old ->
             if (old.exists() && !trashIndex.exists()) old.copyTo(trashIndex)
@@ -89,7 +104,7 @@ class MediaRepo(private val ctx: Context) {
             val iAdded = c.getColumnIndexOrThrow(cols[4])
             while (c.moveToNext()) {
                 val path = c.getString(iPath) ?: continue
-                if (path.contains("/.FarzTrash/")) continue
+                if (path.contains("/.FarzTrash/") || path.contains("/.FarzVault/")) continue
                 if (!File(path).exists()) continue
                 val taken = c.getLong(iTaken)
                 out += MediaItem(
@@ -103,12 +118,20 @@ class MediaRepo(private val ctx: Context) {
         return out
     }
 
-    // ---------- trash ----------
+    // ---------- trash & private vault ----------
 
-    fun loadTrash(): List<TrashEntry> {
-        if (!trashIndex.exists()) return emptyList()
+    fun loadTrash(): List<TrashEntry> = loadEntries(trashIndex)
+
+    fun saveTrash(list: List<TrashEntry>) = saveEntries(trashIndex, list)
+
+    fun loadVault(): List<VaultEntry> = loadEntries(vaultIndex)
+
+    fun saveVault(list: List<VaultEntry>) = saveEntries(vaultIndex, list)
+
+    private fun loadEntries(file: File): List<TrashEntry> {
+        if (!file.exists()) return emptyList()
         return runCatching {
-            val arr = JSONArray(trashIndex.readText())
+            val arr = JSONArray(file.readText())
             (0 until arr.length()).map {
                 val o = arr.getJSONObject(it)
                 TrashEntry(
@@ -122,7 +145,8 @@ class MediaRepo(private val ctx: Context) {
         }.getOrDefault(emptyList())
     }
 
-    fun saveTrash(list: List<TrashEntry>) {
+    private fun saveEntries(file: File, list: List<TrashEntry>) {
+        file.parentFile?.mkdirs()
         val arr = JSONArray()
         list.forEach {
             arr.put(
@@ -130,20 +154,25 @@ class MediaRepo(private val ctx: Context) {
                     .put("v", it.isVideo).put("d", it.date).put("s", it.size)
             )
         }
-        trashIndex.writeText(arr.toString())
+        file.writeText(arr.toString())
     }
 
     /**
-     * Moves the file into the trash so the gallery no longer sees it.
+     * Moves the file into the trash / vault so the gallery no longer sees it.
      *
      * A plain rename is not enough: Android's media index follows the rename and keeps showing
-     * the file from inside the trash. So the trash gets a fresh copy with a non-media extension
-     * (never indexed), and the original is deleted, which removes it from the index.
+     * the file from inside the hidden folder. So the destination gets a fresh copy with a non-media
+     * extension (never indexed), and the original is deleted, which removes it from the index.
      */
-    fun moveToTrash(item: MediaItem): TrashEntry? {
+    fun moveToTrash(item: MediaItem): TrashEntry? = moveIntoHidden(item, trashDir, TRASH_EXT)
+
+    fun moveToVault(item: MediaItem): VaultEntry? = moveIntoHidden(item, vaultDir, VAULT_EXT)
+
+    private fun moveIntoHidden(item: MediaItem, dir: File, ext: String): TrashEntry? {
+        dir.mkdirs()
         val src = File(item.path)
         if (!src.exists()) return null
-        val dest = File(trashDir, "${System.currentTimeMillis()}_${src.name}$TRASH_EXT")
+        val dest = File(dir, "${System.currentTimeMillis()}_${src.name}$ext")
         val size = src.length()
         val copied = runCatching { src.copyTo(dest) }.isSuccess && dest.length() == size
         if (!copied) {
@@ -186,7 +215,13 @@ class MediaRepo(private val ctx: Context) {
      * Re-copy each such file to an unindexed name, then drop the indexed one.
      * Returns the entries with their new paths.
      */
-    fun fixIndexedTrash(list: List<TrashEntry>): List<TrashEntry> {
+    fun fixIndexedTrash(list: List<TrashEntry>): List<TrashEntry> =
+        fixIndexedHidden(list, trashDir, "%/.FarzTrash/%", TRASH_EXT)
+
+    fun fixIndexedVault(list: List<VaultEntry>): List<VaultEntry> =
+        fixIndexedHidden(list, vaultDir, "%/.FarzVault/%", VAULT_EXT)
+
+    private fun fixIndexedHidden(list: List<TrashEntry>, dir: File, pattern: String, ext: String): List<TrashEntry> {
         val indexed = HashSet<String>()
         runCatching {
             ctx.contentResolver.query(
@@ -194,7 +229,7 @@ class MediaRepo(private val ctx: Context) {
                 arrayOf(MediaStore.Files.FileColumns.DATA),
                 "${MediaStore.Files.FileColumns.DATA} LIKE ? AND ${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?,?)",
                 arrayOf(
-                    "%/.FarzTrash/%",
+                    pattern,
                     MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
                     MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString(),
                 ),
@@ -202,9 +237,9 @@ class MediaRepo(private val ctx: Context) {
             )?.use { c -> while (c.moveToNext()) c.getString(0)?.let(indexed::add) }
         }
         return list.map { e ->
-            if (e.trashPath.endsWith(TRASH_EXT) && e.trashPath !in indexed) return@map e
+            if (e.trashPath.endsWith(ext) && e.trashPath !in indexed) return@map e
             val old = File(e.trashPath)
-            val fresh = File(trashDir, old.name.removeSuffix(TRASH_EXT) + ".fix" + TRASH_EXT)
+            val fresh = File(dir, old.name.removeSuffix(ext) + ".fix" + ext)
             val ok = runCatching { old.copyTo(fresh, overwrite = true) }.isSuccess && fresh.length() == old.length()
             if (!ok) {
                 fresh.delete()
@@ -214,6 +249,38 @@ class MediaRepo(private val ctx: Context) {
             if (old.exists()) old.delete()
             e.copy(trashPath = fresh.path)
         }
+    }
+
+    // ---------- vault lock ----------
+
+    fun hasVaultPassword(): Boolean = runCatching {
+        if (!vaultLock.exists()) return false
+        val o = JSONObject(vaultLock.readText())
+        o.optString("s").isNotEmpty() && o.optString("h").isNotEmpty()
+    }.getOrDefault(false)
+
+    fun setVaultPassword(password: String) {
+        vaultDir.mkdirs()
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val hash = hashPassword(password, salt)
+        val obj = JSONObject()
+            .put("s", Base64.encodeToString(salt, Base64.NO_WRAP))
+            .put("h", Base64.encodeToString(hash, Base64.NO_WRAP))
+        vaultLock.writeText(obj.toString())
+    }
+
+    fun verifyVaultPassword(password: String): Boolean = runCatching {
+        if (!vaultLock.exists()) return false
+        val o = JSONObject(vaultLock.readText())
+        val salt = Base64.decode(o.getString("s"), Base64.NO_WRAP)
+        val expected = Base64.decode(o.getString("h"), Base64.NO_WRAP)
+        val actual = hashPassword(password, salt)
+        MessageDigest.isEqual(expected, actual)
+    }.getOrDefault(false)
+
+    private fun hashPassword(password: String, salt: ByteArray): ByteArray {
+        val spec = PBEKeySpec(password.toCharArray(), salt, PBKDF2_ITERS, 256)
+        return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
     }
 
     /** Puts the file back where it came from. Returns the path it was restored to, or null. */

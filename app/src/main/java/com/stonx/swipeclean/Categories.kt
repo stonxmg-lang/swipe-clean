@@ -46,7 +46,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -124,14 +128,17 @@ private val countFmt = java.text.NumberFormat.getIntegerInstance(java.util.Local
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun CategoriesScreen(state: FeedState, open: (CategoryKey) -> Unit, openFile: (String) -> Unit) {
+fun CategoriesScreen(state: FeedState, open: (CategoryKey) -> Unit, openFile: (String) -> Unit, openVault: () -> Unit) {
     var creating by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Category?>(null) }
     var deleting by remember { mutableStateOf<Category?>(null) }
+    var moreMenu by remember { mutableStateOf(false) }
+    var gridMenu by remember { mutableStateOf(false) }
     val (cols, setCols) = rememberColumns("category_columns", 3)
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
+    val maxCols = if (LocalConfiguration.current.screenWidthDp >= 600) 7 else 5
     // Search here looks for categories by name (letters in order, any letter form).
     val keys = (CategoryKey.builtIn + state.customCategories.map { CategoryKey.Custom(it) })
         .filter { !searching || query.isBlank() || match(it.title, query) != null }
@@ -172,7 +179,36 @@ fun CategoriesScreen(state: FeedState, open: (CategoryKey) -> Unit, openFile: (S
         } else {
             BigHeader("الفئات") {
                 RoundButton({ searching = true }) { Icon(Icons.Filled.Search, "بحث عن فئة", tint = Color.White) }
-                GridSizeButton(cols, setCols)
+                Box {
+                    RoundButton({ moreMenu = true }) { Icon(Icons.Filled.MoreVert, "خيارات", tint = Color.White) }
+                    DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("الخزانة الخاصة") },
+                            leadingIcon = { Icon(Icons.Filled.Lock, null, tint = Accent) },
+                            onClick = { moreMenu = false; openVault() },
+                        )
+                        HorizontalDivider(color = Color(0x22FFFFFF))
+                        DropdownMenuItem(
+                            text = { Text("إضافة فئة جديدة") },
+                            leadingIcon = { Icon(Icons.Filled.Add, null) },
+                            onClick = { moreMenu = false; creating = true },
+                        )
+                        HorizontalDivider(color = Color(0x22FFFFFF))
+                        DropdownMenuItem(
+                            text = { Text("حجم الشبكة") },
+                            leadingIcon = { Icon(CategoryIcon, null, modifier = Modifier.size(20.dp)) },
+                            trailingIcon = { Text("$cols", color = Color.Gray, fontSize = 13.sp) },
+                            onClick = { moreMenu = false; gridMenu = true },
+                        )
+                    }
+                    GridSizeMenu(
+                        expanded = gridMenu,
+                        cols = cols,
+                        max = maxCols,
+                        setCols = setCols,
+                        onDismiss = { gridMenu = false },
+                    )
+                }
             }
         }
         LazyVerticalGrid(
@@ -228,23 +264,6 @@ fun CategoriesScreen(state: FeedState, open: (CategoryKey) -> Unit, openFile: (S
             }
             if (searching && keys.isEmpty()) item(key = "none") {
                 Text("ما فيه فئة بهذا الاسم", color = Color.Gray, modifier = Modifier.padding(top = 24.dp))
-            }
-            if (!searching) item(key = "add") {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(CardBg)
-                            .clickable { creating = true },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(40.dp))
-                    }
-                    Text("إضافة فئة", color = Color.White, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
-                    Text(" ", fontSize = 14.sp)
-                }
             }
         }
     }
@@ -330,6 +349,23 @@ private fun RowIcon(n: Int, tint: Color) {
     }
 }
 
+/** Dropdown menu with per-row column choices, each with its own grid icon. */
+@Composable
+private fun GridSizeMenu(expanded: Boolean, cols: Int, max: Int, setCols: (Int) -> Unit, onDismiss: () -> Unit) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        Text("في الصف الواحد", color = Color.Gray, fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        (3..max).forEach { n ->
+            DropdownMenuItem(
+                text = { Text("$n") },
+                leadingIcon = { RowIcon(n, if (n == cols) Accent else Color.Gray) },
+                trailingIcon = { if (n == cols) Icon(Icons.Filled.Check, null, tint = Accent) },
+                onClick = { setCols(n); onDismiss() },
+            )
+        }
+    }
+}
+
 /** Round grid button with the per-row choices, each with its own grid icon. */
 @Composable
 private fun GridSizeButton(cols: Int, setCols: (Int) -> Unit) {
@@ -337,18 +373,7 @@ private fun GridSizeButton(cols: Int, setCols: (Int) -> Unit) {
     val max = if (LocalConfiguration.current.screenWidthDp >= 600) 7 else 5
     Box {
         RoundButton({ open = true }) { Icon(CategoryIcon, "حجم الشبكة", tint = Color.White, modifier = Modifier.size(22.dp)) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            Text("في الصف الواحد", color = Color.Gray, fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-            (3..max).forEach { n ->
-                DropdownMenuItem(
-                    text = { Text("$n") },
-                    leadingIcon = { RowIcon(n, if (n == cols) Accent else Color.Gray) },
-                    trailingIcon = { if (n == cols) Icon(Icons.Filled.Check, null, tint = Accent) },
-                    onClick = { setCols(n); open = false },
-                )
-            }
-        }
+        GridSizeMenu(expanded = open, cols = cols, max = max, setCols = setCols, onDismiss = { open = false })
     }
 }
 
@@ -461,6 +486,7 @@ fun BoxScope.MoveSheet(state: FeedState, item: MediaItem?, visible: Boolean, onD
 @Composable
 private fun MoveBody(state: FeedState, item: MediaItem, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val current = state.categoryOf(item.path)
     var newName by remember { mutableStateOf("") }
 
@@ -498,13 +524,31 @@ private fun MoveBody(state: FeedState, item: MediaItem, onDismiss: () -> Unit) {
         )
         HorizontalDivider(color = Color(0x22FFFFFF))
 
+        // Private vault option (always available at top of move targets).
+        Row(
+            Modifier.fillMaxWidth().clickable {
+                scope.launch {
+                    state.moveToVault(item)
+                    onDismiss()
+                }
+            }.padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Lock, null, tint = Accent, modifier = Modifier.size(22.dp))
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text("الخزانة الخاصة", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Text("إخفاء كامل عن المعرض", color = Color.Gray, fontSize = 11.sp)
+            }
+        }
+        HorizontalDivider(color = Color(0x18FFFFFF), modifier = Modifier.padding(horizontal = 18.dp))
+
         // The cinema takes videos only.
         val targets = (if (item.isVideo) listOf(CategoryKey.CINEMA) else emptyList()) + state.customCategories
         if (targets.isEmpty()) {
             Text(
                 "ما عندك فئات لسه. اكتب اسم أول فئة تحت.",
                 color = Color.Gray,
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 28.dp),
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 22.dp),
             )
         } else {
             LazyColumn(Modifier.weight(1f, fill = false)) {

@@ -98,6 +98,7 @@ private sealed interface Screen {
     data object Feed : Screen
     data object Trash : Screen
     data object Categories : Screen
+    data object Vault : Screen
     data class Grid(val key: CategoryKey) : Screen
     data object Download : Screen
     data object Room : Screen
@@ -129,7 +130,7 @@ private fun Root(incoming: androidx.compose.runtime.MutableState<Incoming?>) {
     // Hoisted so the feed keeps its place while the trash screen is open.
     val pager = rememberPagerState { state.items.size }
     var screen by remember { mutableStateOf<Screen>(Screen.Feed) }
-    val back = { screen = if (screen is Screen.Grid) Screen.Categories else Screen.Feed }
+    val back = { screen = if (screen is Screen.Grid || screen is Screen.Vault) Screen.Categories else Screen.Feed }
     var shared by remember { mutableStateOf<String?>(null) }
 
     // A shared link or a download notification: go to the download page.
@@ -175,10 +176,19 @@ private fun Root(incoming: androidx.compose.runtime.MutableState<Incoming?>) {
         }
         Screen.Categories -> {
             BackHandler(onBack = back)
-            CategoriesScreen(state, open = { screen = Screen.Grid(it) }, openFile = { path ->
-                state.openCategory(CategoryKey.All, path)
-                screen = Screen.Feed
-            })
+            CategoriesScreen(
+                state,
+                open = { screen = Screen.Grid(it) },
+                openFile = { path ->
+                    state.openCategory(CategoryKey.All, path)
+                    screen = Screen.Feed
+                },
+                openVault = { screen = Screen.Vault },
+            )
+        }
+        Screen.Vault -> {
+            BackHandler(onBack = back)
+            VaultScreen(state, onBack = back)
         }
         Screen.Download -> {
             BackHandler(onBack = back)
