@@ -72,7 +72,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -81,6 +80,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -95,11 +95,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.TextStyle
@@ -640,17 +638,18 @@ private fun BoxScope.GridFastScroller(
 ) {
     if (itemCount <= 0 || cols <= 0) return
     val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     val spacingPx = with(density) { spacingDp.roundToPx() }
     val thumbHeightDp = 46.dp
     val thumbHeightPx = with(density) { thumbHeightDp.toPx() }
     val padPx = with(density) { 8.dp.toPx() }
-    val hitPadPx = with(density) { 14.dp.toPx() }
+    val hitPadPx = with(density) { 18.dp.toPx() }
 
     var trackBoxHeightPx by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     var dragThumbY by remember { mutableFloatStateOf(0f) }
     var shown by remember { mutableStateOf(false) }
+    val dragRequests = remember { Channel<Float>(Channel.CONFLATED) }
 
     val scrollInfo by remember(itemCount, cols, spacingPx) {
         derivedStateOf {
@@ -685,7 +684,7 @@ private fun BoxScope.GridFastScroller(
         } else if (gridState.isScrollInProgress || dragging) {
             shown = true
         } else if (shown) {
-            delay(1200)
+            delay(1800)
             shown = false
         }
     }
@@ -698,7 +697,6 @@ private fun BoxScope.GridFastScroller(
     val maxThumbY = (trackBoxHeightPx - thumbHeightPx - padPx * 2f).coerceAtLeast(1f)
     val activeFrac = if (dragging) (dragThumbY / maxThumbY).coerceIn(0f, 1f) else scrollFrac
     val thumbOffsetPx = padPx + activeFrac * maxThumbY
-    val displayPos = ((activeFrac * (itemCount - 1)).roundToInt() + 1).coerceIn(1, itemCount)
 
     val latestShown by rememberUpdatedState(shown && scrollable)
     val latestThumbTop by rememberUpdatedState(thumbOffsetPx)
@@ -707,101 +705,81 @@ private fun BoxScope.GridFastScroller(
     val latestCols by rememberUpdatedState(cols)
     val latestItemCount by rememberUpdatedState(itemCount)
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Box(
-            Modifier
-                .align(Alignment.TopStart)
-                .fillMaxHeight()
-                .width(180.dp)
-                .onSizeChanged { trackBoxHeightPx = it.height.toFloat() },
-        ) {
-            // Stationary hit column on the physical left edge; only consumes touches on the thumb pill.
-            Box(
-                Modifier
-                    .align(Alignment.TopStart)
-                    .fillMaxHeight()
-                    .width(48.dp)
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            if (!latestShown) return@awaitEachGesture
-                            val top = latestThumbTop
-                            if (down.position.y < top - hitPadPx || down.position.y > top + thumbHeightPx + hitPadPx) {
-                                return@awaitEachGesture
-                            }
-                            down.consume()
-                            val grabOffset = down.position.y - top
-                            dragThumbY = (top - padPx).coerceIn(0f, latestMaxThumbY)
-                            dragging = true
-                            var scrollJob: Job? = null
-                            try {
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val ch = event.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!ch.pressed) {
-                                        ch.consume()
-                                        break
-                                    }
-                                    ch.consume()
-                                    val newThumbY = (ch.position.y - padPx - grabOffset).coerceIn(0f, latestMaxThumbY)
-                                    dragThumbY = newThumbY
-                                    val frac = (newThumbY / latestMaxThumbY).coerceIn(0f, 1f)
-                                    val mScroll = latestMaxScrollPx
-                                    val c = latestCols
-                                    val count = latestItemCount
-                                    val tileH = gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.size?.height ?: 1
-                                    val rowStep = (tileH + spacingPx).coerceAtLeast(1)
-                                    val targetPx = (frac * mScroll).roundToInt().coerceIn(0, mScroll)
-                                    val totalRows = (count + c - 1) / c
-                                    val targetRow = (targetPx / rowStep).coerceIn(0, (totalRows - 1).coerceAtLeast(0))
-                                    val targetOff = (targetPx - targetRow * rowStep).coerceAtLeast(0)
-                                    val targetIdx = (targetRow * c).coerceIn(0, (count - 1).coerceAtLeast(0))
-                                    scrollJob?.cancel()
-                                    scrollJob = scope.launch { gridState.scrollToItem(targetIdx, targetOff) }
-                                }
-                            } finally {
-                                dragging = false
-                            }
-                        }
-                    },
-            )
+    LaunchedEffect(gridState) {
+        for (frac in dragRequests) {
+            val mScroll = latestMaxScrollPx
+            val c = latestCols
+            val count = latestItemCount
+            if (mScroll > 0 && count > 0 && c > 0) {
+                val tileH = gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.size?.height ?: 1
+                val rowStep = (tileH + spacingPx).coerceAtLeast(1)
+                val targetPx = (frac * mScroll).roundToInt().coerceIn(0, mScroll)
+                val totalRows = (count + c - 1) / c
+                val targetRow = (targetPx / rowStep).coerceIn(0, (totalRows - 1).coerceAtLeast(0))
+                val targetOff = (targetPx - targetRow * rowStep).coerceAtLeast(0)
+                val targetIdx = (targetRow * c).coerceIn(0, (count - 1).coerceAtLeast(0))
+                gridState.scrollToItem(targetIdx, targetOff)
+            }
+        }
+    }
 
-            if (alpha > 0.01f) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .offset { IntOffset(with(density) { 8.dp.roundToPx() }, thumbOffsetPx.roundToInt()) }
-                        .alpha(alpha),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .size(width = 28.dp, height = thumbHeightDp)
-                            .clip(CircleShape)
-                            .background(Color(0xE6222226))
-                            .border(
-                                width = if (dragging) 1.5.dp else 1.dp,
-                                color = if (dragging) Accent else Color(0x38FFFFFF),
-                                shape = CircleShape,
-                            ),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(Icons.Filled.KeyboardArrowUp, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                        Icon(Icons.Filled.KeyboardArrowDown, null, tint = Color.White, modifier = Modifier.size(16.dp))
+    // Anchored strictly to the physical left edge regardless of RTL layout.
+    Box(
+        Modifier
+            .align(AbsoluteAlignment.TopLeft)
+            .fillMaxHeight()
+            .width(52.dp)
+            .onSizeChanged { trackBoxHeightPx = it.height.toFloat() }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (!latestShown) return@awaitEachGesture
+                    val top = latestThumbTop
+                    if (down.position.y < top - hitPadPx || down.position.y > top + thumbHeightPx + hitPadPx) {
+                        return@awaitEachGesture
                     }
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "${countFmt.format(displayPos)} / ${countFmt.format(itemCount)}",
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color(0xD91A1A1E))
-                            .border(1.dp, Color(0x28FFFFFF), CircleShape)
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
+                    down.consume()
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val grabOffset = down.position.y - top
+                    dragThumbY = (top - padPx).coerceIn(0f, latestMaxThumbY)
+                    dragging = true
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val ch = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!ch.pressed) {
+                                ch.consume()
+                                break
+                            }
+                            ch.consume()
+                            val newThumbY = (ch.position.y - padPx - grabOffset).coerceIn(0f, latestMaxThumbY)
+                            dragThumbY = newThumbY
+                            dragRequests.trySend((newThumbY / latestMaxThumbY).coerceIn(0f, 1f))
+                        }
+                    } finally {
+                        dragging = false
+                    }
                 }
+            },
+    ) {
+        if (alpha > 0.01f) {
+            Column(
+                modifier = Modifier
+                    .offset { IntOffset(with(density) { 4.dp.roundToPx() }, thumbOffsetPx.roundToInt()) }
+                    .alpha(alpha)
+                    .size(width = 28.dp, height = thumbHeightDp)
+                    .clip(CircleShape)
+                    .background(Color(0xE6222226))
+                    .border(
+                        width = if (dragging) 1.5.dp else 1.dp,
+                        color = if (dragging) Accent else Color(0x38FFFFFF),
+                        shape = CircleShape,
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy((-4).dp, Alignment.CenterVertically),
+            ) {
+                Icon(Icons.Filled.KeyboardArrowUp, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(Icons.Filled.KeyboardArrowDown, null, tint = Color.White, modifier = Modifier.size(16.dp))
             }
         }
     }
