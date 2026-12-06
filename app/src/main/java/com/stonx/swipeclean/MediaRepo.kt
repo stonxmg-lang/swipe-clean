@@ -253,30 +253,41 @@ class MediaRepo(private val ctx: Context) {
 
     // ---------- vault lock ----------
 
-    fun hasVaultPassword(): Boolean = runCatching {
-        if (!vaultLock.exists()) return false
-        val o = JSONObject(vaultLock.readText())
-        o.optString("s").isNotEmpty() && o.optString("h").isNotEmpty()
-    }.getOrDefault(false)
+    private fun readVaultLock(): JSONObject = runCatching {
+        if (vaultLock.exists()) JSONObject(vaultLock.readText()) else JSONObject()
+    }.getOrDefault(JSONObject())
+
+    fun hasVaultPassword(): Boolean = readVaultLock().let {
+        it.optString("s").isNotEmpty() && it.optString("h").isNotEmpty()
+    }
 
     fun setVaultPassword(password: String) {
         vaultDir.mkdirs()
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val hash = hashPassword(password, salt)
-        val obj = JSONObject()
+        val obj = readVaultLock()
             .put("s", Base64.encodeToString(salt, Base64.NO_WRAP))
             .put("h", Base64.encodeToString(hash, Base64.NO_WRAP))
         vaultLock.writeText(obj.toString())
     }
 
     fun verifyVaultPassword(password: String): Boolean = runCatching {
-        if (!vaultLock.exists()) return false
-        val o = JSONObject(vaultLock.readText())
-        val salt = Base64.decode(o.getString("s"), Base64.NO_WRAP)
-        val expected = Base64.decode(o.getString("h"), Base64.NO_WRAP)
+        val o = readVaultLock()
+        val s = o.optString("s")
+        val h = o.optString("h")
+        if (s.isEmpty() || h.isEmpty()) return false
+        val salt = Base64.decode(s, Base64.NO_WRAP)
+        val expected = Base64.decode(h, Base64.NO_WRAP)
         val actual = hashPassword(password, salt)
         MessageDigest.isEqual(expected, actual)
     }.getOrDefault(false)
+
+    fun isVaultShownInMove(): Boolean = readVaultLock().optBoolean("showInMove", true)
+
+    fun setVaultShownInMove(show: Boolean) {
+        vaultDir.mkdirs()
+        vaultLock.writeText(readVaultLock().put("showInMove", show).toString())
+    }
 
     private fun hashPassword(password: String, salt: ByteArray): ByteArray {
         val spec = PBEKeySpec(password.toCharArray(), salt, PBKDF2_ITERS, 256)

@@ -28,6 +28,8 @@ class FeedState(private val repo: MediaRepo) {
         private set
     val trash = mutableStateListOf<TrashEntry>()
     val vault = mutableStateListOf<VaultEntry>()
+    var showVaultInMove by mutableStateOf(repo.isVaultShownInMove())
+        private set
 
     /** Page the user is on; kept in sync by the feed screen. */
     var current by mutableIntStateOf(0)
@@ -233,6 +235,7 @@ class FeedState(private val repo: MediaRepo) {
         liked.clear(); cats.favorites.forEach { liked[it] = true }
         trash.clear(); trash.addAll(t)
         vault.clear(); vault.addAll(v)
+        showVaultInMove = withContext(Dispatchers.IO) { repo.isVaultShownInMove() }
         notes.clear(); notes.putAll(n)
         // Comments on files that are neither on the phone, trash, nor vault (deleted for good) are dropped.
         val keptHidden = t.map { it.originalPath }.toSet() + v.map { it.originalPath }.toSet()
@@ -320,6 +323,11 @@ class FeedState(private val repo: MediaRepo) {
     fun setVaultPassword(password: String) = repo.setVaultPassword(password)
 
     fun verifyVaultPassword(password: String): Boolean = repo.verifyVaultPassword(password)
+
+    fun setVaultShownInMove(show: Boolean) {
+        showVaultInMove = show
+        repo.setVaultShownInMove(show)
+    }
 
     suspend fun moveToVault(item: MediaItem): Boolean = moveBatchToVault(listOf(item)) > 0
 

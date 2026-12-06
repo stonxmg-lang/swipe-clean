@@ -39,10 +39,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -50,11 +52,15 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -62,6 +68,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -487,11 +495,19 @@ private fun VaultContent(state: FeedState, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var viewerIndex by remember { mutableStateOf<Int?>(null) }
     var pickingToAdd by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
     val selected = remember { mutableStateListOf<String>() }
     var confirmDelete by remember { mutableStateOf<List<VaultEntry>?>(null) }
     var busy by remember { mutableStateOf(false) }
 
     val selecting = selected.isNotEmpty()
+
+    if (settingsOpen) {
+        BackHandler { settingsOpen = false }
+        VaultSettingsScreen(state, onBack = { settingsOpen = false })
+        return
+    }
 
     viewerIndex?.let { start ->
         if (state.vault.isNotEmpty()) {
@@ -595,6 +611,22 @@ private fun VaultContent(state: FeedState, onBack: () -> Unit) {
                     modifier = Modifier.size(42.dp).clip(CircleShape).background(VaultField),
                 ) {
                     Icon(Icons.Filled.Add, "إضافة ملفات للخزانة", tint = Color.White)
+                }
+                Spacer(Modifier.width(8.dp))
+                Box {
+                    IconButton(
+                        onClick = { menuOpen = true },
+                        modifier = Modifier.size(42.dp).clip(CircleShape).background(VaultField),
+                    ) {
+                        Icon(Icons.Filled.MoreVert, "خيارات الخزانة", tint = Color.White)
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("الإعدادات") },
+                            leadingIcon = { Icon(Icons.Filled.Settings, null) },
+                            onClick = { menuOpen = false; settingsOpen = true },
+                        )
+                    }
                 }
             }
         }
@@ -740,6 +772,163 @@ private fun VaultContent(state: FeedState, onBack: () -> Unit) {
             },
         )
     }
+}
+
+@Composable
+private fun VaultSettingsScreen(state: FeedState, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    var changingPassword by remember { mutableStateOf(false) }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(VaultBg)
+            .safeDrawingPadding()
+            .padding(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Color.White)
+            }
+            Text("إعدادات الخزانة", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        }
+        Spacer(Modifier.height(14.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(VaultCard)
+                    .clickable { state.setVaultShownInMove(!state.showVaultInMove) }
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        "إظهار الخزانة الخاصة عند النقل",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "لما تقفلها، الخزانة مش هتظهر ضمن الفئات عند الضغط على نقل، وتقدر تضيف لها من جوه الخزانة بس.",
+                        color = Color.Gray,
+                        fontSize = 12.sp,
+                    )
+                }
+                Switch(
+                    checked = state.showVaultInMove,
+                    onCheckedChange = { state.setVaultShownInMove(it) },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = VaultAccent,
+                    ),
+                )
+            }
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(VaultCard)
+                    .clickable { changingPassword = true }
+                    .padding(horizontal = 18.dp, vertical = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.Lock, null, tint = VaultAccent, modifier = Modifier.size(22.dp))
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                    Text("تغيير كلمة المرور", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("تحديث كلمة المرور الخاصة بالخزانة (8 خانات على الأقل)", color = Color.Gray, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+
+    if (changingPassword) {
+        ChangeVaultPasswordDialog(
+            verifyCurrent = { state.verifyVaultPassword(it) },
+            onDismiss = { changingPassword = false },
+            onSave = { newPass ->
+                state.setVaultPassword(newPass)
+                changingPassword = false
+                Toast.makeText(ctx, "تم تغيير كلمة المرور", Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
+}
+
+@Composable
+private fun ChangeVaultPasswordDialog(
+    verifyCurrent: (String) -> Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var current by remember { mutableStateOf("") }
+    var next by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var showPass by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun submit() {
+        when {
+            !verifyCurrent(current) -> error = "كلمة المرور الحالية غير صحيحة"
+            next.length < MIN_VAULT_PASSWORD -> error = "كلمة المرور الجديدة لازم تكون $MIN_VAULT_PASSWORD خانات على الأقل"
+            next != confirm -> error = "كلمتا المرور مش متطابقتين"
+            else -> onSave(next)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = VaultCard,
+        title = { Text("تغيير كلمة المرور", color = Color.White, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                VaultPasswordField(
+                    value = current,
+                    onValueChange = { current = it; error = null },
+                    label = "كلمة المرور الحالية",
+                    visible = showPass,
+                    onToggleVisible = { showPass = !showPass },
+                    imeAction = ImeAction.Next,
+                    onDone = {},
+                )
+                VaultPasswordField(
+                    value = next,
+                    onValueChange = { next = it; error = null },
+                    label = "الجديدة (${next.length}/$MIN_VAULT_PASSWORD+)",
+                    visible = showPass,
+                    onToggleVisible = { showPass = !showPass },
+                    imeAction = ImeAction.Next,
+                    onDone = {},
+                )
+                VaultPasswordField(
+                    value = confirm,
+                    onValueChange = { confirm = it; error = null },
+                    label = "تأكيد الجديدة",
+                    visible = showPass,
+                    onToggleVisible = { showPass = !showPass },
+                    imeAction = ImeAction.Done,
+                    onDone = { submit() },
+                )
+                error?.let { Text(it, color = Color(0xFFFF6B78), fontSize = 12.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { submit() }) {
+                Text("حفظ", color = VaultAccent, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("إلغاء", color = Color.Gray) }
+        },
+    )
 }
 
 @Composable
