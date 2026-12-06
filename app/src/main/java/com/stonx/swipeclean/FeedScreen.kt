@@ -6,8 +6,11 @@ import android.net.Uri
 import android.view.TextureView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absoluteOffset
@@ -405,6 +408,15 @@ internal val CommentIcon: ImageVector = ImageVector.Builder("comment", 24.dp, 24
     )
     .build()
 
+/** Pause bars icon (avoids needing material-icons-extended). */
+private val PauseIcon: ImageVector = ImageVector.Builder("pause", 24.dp, 24.dp, 24f, 24f)
+    .addPath(
+        addPathNodes("M6,5h4v14H6zM14,5h4v14h-4z"),
+        fill = SolidColor(Color.White),
+        pathFillType = PathFillType.NonZero,
+    )
+    .build()
+
 /** Phone outline with a rotation arrow, matching TikTok's fullscreen toggle icon. */
 private val RotateScreenIcon: ImageVector = ImageVector.Builder("rotate_screen", 24.dp, 24.dp, 24f, 24f)
     .addPath(
@@ -443,21 +455,40 @@ private fun FeedPage(
     var heartAt by remember(item.path) { mutableStateOf<Offset?>(null) }
     var heartKey by remember(item.path) { mutableIntStateOf(0) }
     var seekReq by remember(item.path) { mutableStateOf<SeekRequest?>(null) }
+    var fsControls by remember(item.path, fullscreen) { mutableStateOf(fullscreen) }
+    var fsInteraction by remember(item.path, fullscreen) { mutableIntStateOf(0) }
     val playing = item.isVideo && active
+
+    LaunchedEffect(fullscreen, fsControls, paused, fsInteraction) {
+        if (fullscreen && fsControls && !paused) {
+            delay(3000)
+            fsControls = false
+        }
+    }
 
     val gestures: @Composable () -> Unit = {
         Box(
             Modifier
                 .fillMaxSize()
-                .pointerInput(item.path, playing) {
+                .pointerInput(item.path, playing, fullscreen) {
                     detectTapGestures(
-                        onTap = { if (playing) paused = !paused },
+                        onTap = {
+                            if (playing) {
+                                if (fullscreen) {
+                                    fsControls = !fsControls
+                                    if (fsControls) fsInteraction++
+                                } else {
+                                    paused = !paused
+                                }
+                            }
+                        },
                         onDoubleTap = { o ->
                             val left = o.x < size.width * 0.3f
                             val right = o.x > size.width * 0.7f
                             if (playing && (left || right)) {
                                 // Like YouTube: left side back 10 s, right side forward 10 s.
                                 seekReq = SeekRequest(if (right) 10_000 else -10_000, (seekReq?.id ?: 0) + 1)
+                                if (fullscreen && fsControls) fsInteraction++
                             } else {
                                 onLike()
                                 heartAt = o
@@ -491,6 +522,7 @@ private fun FeedPage(
         } else {
             Modifier.fillMaxSize()
         }
+        val showFsOverlay = fsControls || paused
         Box(stageMod, contentAlignment = Alignment.Center) {
             if (playing) {
                 FeedVideo(
@@ -499,6 +531,11 @@ private fun FeedPage(
                     fast = fast,
                     seekReq = seekReq,
                     fullscreen = fullscreen,
+                    showFsControls = showFsOverlay,
+                    onScrubTouch = {
+                        fsControls = true
+                        fsInteraction++
+                    },
                     onToggleFullscreen = onToggleFullscreen,
                     overlay = gestures,
                 )
@@ -512,7 +549,7 @@ private fun FeedPage(
                 gestures()
             }
 
-            if (playing && paused) {
+            if (playing && !fullscreen && paused) {
                 Icon(
                     Icons.Filled.PlayArrow, "تشغيل",
                     tint = Color.White,
@@ -521,6 +558,29 @@ private fun FeedPage(
                         .background(Color(0x66000000), CircleShape)
                         .padding(12.dp),
                 )
+            }
+            AnimatedVisibility(
+                visible = playing && fullscreen && showFsOverlay,
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
+                IconButton(
+                    onClick = {
+                        paused = !paused
+                        fsControls = true
+                        fsInteraction++
+                    },
+                    modifier = Modifier
+                        .size(72.dp)
+                        .background(Color(0x66000000), CircleShape),
+                ) {
+                    Icon(
+                        if (paused) Icons.Filled.PlayArrow else PauseIcon,
+                        if (paused) "تشغيل" else "إيقاف",
+                        tint = Color.White,
+                        modifier = Modifier.size(44.dp),
+                    )
+                }
             }
             seekReq?.let { SeekFlash(it) }
             heartAt?.let { HeartBurst(it, heartKey) }
@@ -618,6 +678,8 @@ private fun FeedVideo(
     fast: Boolean,
     seekReq: SeekRequest?,
     fullscreen: Boolean,
+    showFsControls: Boolean,
+    onScrubTouch: () -> Unit,
     onToggleFullscreen: () -> Unit,
     overlay: @Composable () -> Unit,
 ) {
@@ -700,12 +762,16 @@ private fun FeedVideo(
                 Text("شاشة كاملة", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
         }
-        if (fullscreen) {
+        AnimatedVisibility(
+            visible = fullscreen && showFsControls,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopStart),
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
-                    .align(Alignment.TopStart)
                     .padding(horizontal = 24.dp, vertical = 14.dp)
                     .clip(CircleShape)
                     .background(Color(0x991E1E22))
@@ -717,14 +783,22 @@ private fun FeedVideo(
                 Text("تصغير", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
         }
-        SeekBar(
-            player,
-            if (fullscreen) {
-                Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 8.dp)
-            } else {
-                Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 2.dp)
-            },
-        )
+        AnimatedVisibility(
+            visible = !fullscreen || showFsControls,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            SeekBar(
+                player = player,
+                onTouch = { if (fullscreen) onScrubTouch() },
+                modifier = if (fullscreen) {
+                    Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                } else {
+                    Modifier.safeDrawingPadding().padding(bottom = 2.dp)
+                },
+            )
+        }
     }
 }
 
@@ -735,7 +809,7 @@ private fun formatTime(ms: Long): String {
 
 /** Thin TikTok-style progress bar: tap to jump, drag to scrub. Grows while dragging. */
 @Composable
-private fun SeekBar(player: ExoPlayer, modifier: Modifier) {
+private fun SeekBar(player: ExoPlayer, modifier: Modifier, onTouch: () -> Unit = {}) {
     var pos by remember(player) { mutableLongStateOf(0L) }
     var dur by remember(player) { mutableLongStateOf(0L) }
     var dragging by remember(player) { mutableStateOf(false) }
@@ -777,27 +851,34 @@ private fun SeekBar(player: ExoPlayer, modifier: Modifier) {
                     .fillMaxWidth()
                     .height(28.dp)
                     .pointerInput(player) {
-                        detectTapGestures { o -> seekTo((o.x / size.width).coerceIn(0f, 1f)) }
+                        detectTapGestures { o ->
+                            onTouch()
+                            seekTo((o.x / size.width).coerceIn(0f, 1f))
+                        }
                     }
                     .pointerInput(player) {
                         detectHorizontalDragGestures(
                             onDragStart = { o ->
+                                onTouch()
                                 dragging = true
                                 dragFrac = (o.x / size.width).coerceIn(0f, 1f)
                                 player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
                             },
                             onDragEnd = {
+                                onTouch()
                                 player.setSeekParameters(SeekParameters.EXACT)
                                 seekTo(dragFrac)
                                 pos = (dragFrac * dur).toLong()
                                 dragging = false
                             },
                             onDragCancel = {
+                                onTouch()
                                 player.setSeekParameters(SeekParameters.EXACT)
                                 dragging = false
                             },
                             onHorizontalDrag = { change, _ ->
                                 change.consume()
+                                onTouch()
                                 dragFrac = (change.position.x / size.width).coerceIn(0f, 1f)
                                 seekTo(dragFrac) // live preview while scrubbing
                             },
