@@ -48,7 +48,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private const val LATEST_RELEASE =
-    "https://api.github.com/repos/stonxmg-lang/swipe-clean/releases/latest"
+    "https://api.github.com/repos/stonxmg-lang/stonx-reel/releases/latest"
 private const val CHECK_EVERY_MS = 2 * 60 * 1000L
 
 private data class Release(val versionCode: Int, val name: String, val notes: String, val apkUrl: String)
