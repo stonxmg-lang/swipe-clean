@@ -1,7 +1,6 @@
 package com.stonx.swipeclean
 
 import android.app.Activity
-import android.content.pm.ActivityInfo
 import android.widget.Toast
 import android.net.Uri
 import android.view.TextureView
@@ -39,6 +38,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.PagerState
@@ -136,7 +136,6 @@ fun FeedScreen(
     val activity = ctx as? Activity
     DisposableEffect(fullscreen) {
         if (fullscreen && activity != null) {
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             val win = activity.window
             val ctrl = WindowCompat.getInsetsController(win, win.decorView)
             ctrl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -144,7 +143,6 @@ fun FeedScreen(
         }
         onDispose {
             if (fullscreen && activity != null) {
-                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 val win = activity.window
                 val ctrl = WindowCompat.getInsetsController(win, win.decorView)
                 ctrl.show(WindowInsetsCompat.Type.systemBars())
@@ -445,32 +443,15 @@ private fun FeedPage(
     var heartAt by remember(item.path) { mutableStateOf<Offset?>(null) }
     var heartKey by remember(item.path) { mutableIntStateOf(0) }
     var seekReq by remember(item.path) { mutableStateOf<SeekRequest?>(null) }
-    var fsTapSeq by remember(item.path) { mutableIntStateOf(0) }
-    var fsControls by remember(item.path, fullscreen) { mutableStateOf(fullscreen) }
     val playing = item.isVideo && active
-
-    LaunchedEffect(fullscreen, paused, fsTapSeq) {
-        if (fullscreen) {
-            fsControls = true
-            if (!paused) {
-                delay(3000)
-                fsControls = false
-            }
-        }
-    }
 
     val gestures: @Composable () -> Unit = {
         Box(
             Modifier
                 .fillMaxSize()
-                .pointerInput(item.path, playing, fullscreen) {
+                .pointerInput(item.path, playing) {
                     detectTapGestures(
-                        onTap = {
-                            if (playing) {
-                                paused = !paused
-                                if (fullscreen) fsTapSeq++
-                            }
-                        },
+                        onTap = { if (playing) paused = !paused },
                         onDoubleTap = { o ->
                             val left = o.x < size.width * 0.3f
                             val right = o.x > size.width * 0.7f
@@ -501,73 +482,81 @@ private fun FeedPage(
         )
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-        if (playing) {
-            FeedVideo(
-                path = item.path,
-                paused = paused,
-                fast = fast,
-                seekReq = seekReq,
-                fullscreen = fullscreen,
-                showFsControls = !fullscreen || fsControls || paused,
-                onToggleFullscreen = onToggleFullscreen,
-                overlay = gestures,
-            )
+    // Rotate only the video stage in-place inside the portrait Activity so the rest of the app never flips.
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        val stageMod = if (fullscreen) {
+            Modifier
+                .requiredSize(width = maxHeight, height = maxWidth)
+                .graphicsLayer { rotationZ = 90f }
         } else {
-            AsyncImage(
-                model = File(item.path),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-            )
-            gestures()
+            Modifier.fillMaxSize()
         }
+        Box(stageMod, contentAlignment = Alignment.Center) {
+            if (playing) {
+                FeedVideo(
+                    path = item.path,
+                    paused = paused,
+                    fast = fast,
+                    seekReq = seekReq,
+                    fullscreen = fullscreen,
+                    onToggleFullscreen = onToggleFullscreen,
+                    overlay = gestures,
+                )
+            } else {
+                AsyncImage(
+                    model = File(item.path),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                gestures()
+            }
 
-        if (playing && paused) {
-            Icon(
-                Icons.Filled.PlayArrow, "تشغيل",
-                tint = Color.White,
-                modifier = Modifier
-                    .size(80.dp)
-                    .background(Color(0x66000000), CircleShape)
-                    .padding(12.dp),
-            )
-        }
-        seekReq?.let { SeekFlash(it) }
-        heartAt?.let { HeartBurst(it, heartKey) }
-
-        if (fast) {
-            Row(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .safeDrawingPadding()
-                    .padding(bottom = 48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("السرعة: 2x", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, style = shadowText)
+            if (playing && paused) {
                 Icon(
-                    Icons.Filled.PlayArrow, null,
-                    tint = Color.White.copy(alpha = 0.7f),
-                    modifier = Modifier.padding(start = 8.dp).size(16.dp).graphicsLayer { scaleX = -1f },
+                    Icons.Filled.PlayArrow, "تشغيل",
+                    tint = Color.White,
+                    modifier = Modifier
+                        .size(80.dp)
+                        .background(Color(0x66000000), CircleShape)
+                        .padding(12.dp),
                 )
             }
-        } else if (!fullscreen) Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000))))
-                .safeDrawingPadding()
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 40.dp)
-        ) {
-            val file = File(item.path)
-            Text(
-                dateFmt.format(Date(item.date)),
-                color = Color.White, fontWeight = FontWeight.Bold, style = shadowText,
-            )
-            Text(
-                "📁 " + (file.parentFile?.name ?: ""),
-                color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, style = shadowText, maxLines = 1,
-            )
+            seekReq?.let { SeekFlash(it) }
+            heartAt?.let { HeartBurst(it, heartKey) }
+
+            if (fast) {
+                Row(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .then(if (fullscreen) Modifier.padding(bottom = 28.dp) else Modifier.safeDrawingPadding().padding(bottom = 48.dp)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("السرعة: 2x", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, style = shadowText)
+                    Icon(
+                        Icons.Filled.PlayArrow, null,
+                        tint = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(start = 8.dp).size(16.dp).graphicsLayer { scaleX = -1f },
+                    )
+                }
+            } else if (!fullscreen) Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000))))
+                    .safeDrawingPadding()
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 40.dp)
+            ) {
+                val file = File(item.path)
+                Text(
+                    dateFmt.format(Date(item.date)),
+                    color = Color.White, fontWeight = FontWeight.Bold, style = shadowText,
+                )
+                Text(
+                    "📁 " + (file.parentFile?.name ?: ""),
+                    color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, style = shadowText, maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -629,7 +618,6 @@ private fun FeedVideo(
     fast: Boolean,
     seekReq: SeekRequest?,
     fullscreen: Boolean,
-    showFsControls: Boolean,
     onToggleFullscreen: () -> Unit,
     overlay: @Composable () -> Unit,
 ) {
@@ -712,14 +700,13 @@ private fun FeedVideo(
                 Text("شاشة كاملة", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
         }
-        if (fullscreen && showFsControls) {
+        if (fullscreen) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .safeDrawingPadding()
-                    .padding(14.dp)
+                    .padding(horizontal = 24.dp, vertical = 14.dp)
                     .clip(CircleShape)
                     .background(Color(0x991E1E22))
                     .border(1.dp, Color(0x33FFFFFF), CircleShape)
@@ -730,12 +717,14 @@ private fun FeedVideo(
                 Text("تصغير", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
         }
-        if (showFsControls) {
-            SeekBar(
-                player,
-                Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 2.dp),
-            )
-        }
+        SeekBar(
+            player,
+            if (fullscreen) {
+                Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 8.dp)
+            } else {
+                Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 2.dp)
+            },
+        )
     }
 }
 
