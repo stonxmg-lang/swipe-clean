@@ -1,5 +1,7 @@
 package com.stonx.swipeclean
 
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -9,6 +11,8 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * The feed: every photo and video in random order, shuffled again on each launch.
@@ -17,7 +21,24 @@ import java.io.File
  */
 class FeedState(private val repo: MediaRepo) {
 
+    data class BatchProgress(
+        val title: String,
+        val doneFiles: Int,
+        val totalFiles: Int,
+        val doneBytes: Long,
+        val totalBytes: Long,
+    ) {
+        val fraction: Float
+            get() = when {
+                totalBytes > 0L -> (doneBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
+                totalFiles > 0 -> (doneFiles.toFloat() / totalFiles).coerceIn(0f, 1f)
+                else -> 0f
+            }
+    }
+
     var loading by mutableStateOf(true)
+        private set
+    var batchProgress by mutableStateOf<BatchProgress?>(null)
         private set
     /** Every photo and video, in this launch's order. */
     val all = mutableStateListOf<MediaItem>()
@@ -255,9 +276,57 @@ class FeedState(private val repo: MediaRepo) {
         loading = false
     }
 
+    private suspend fun <T> runBatchWithProgress(
+        title: String,
+        totalFiles: Int,
+        totalBytes: Long,
+        block: suspend (reportBytes: (Long) -> Unit, reportFileDone: () -> Unit) -> T,
+    ): T {
+        val mainHandler = Handler(Looper.getMainLooper())
+        val filesDone = AtomicInteger(0)
+        val bytesDone = AtomicLong(0L)
+        batchProgress = BatchProgress(title, 0, totalFiles, 0L, totalBytes)
+        val push = {
+            val f = filesDone.get()
+            val b = bytesDone.get()
+            mainHandler.post {
+                if (batchProgress != null) {
+                    batchProgress = BatchProgress(title, f, totalFiles, b, totalBytes)
+                }
+            }
+        }
+        return try {
+            block(
+                { delta ->
+                    if (delta > 0L) {
+                        bytesDone.updateAndGet { cur ->
+                            val next = cur + delta
+                            if (totalBytes > 0L) next.coerceAtMost(totalBytes) else next
+                        }
+                        push()
+                    }
+                },
+                {
+                    filesDone.incrementAndGet()
+                    push()
+                },
+            )
+        } finally {
+            mainHandler.removeCallbacksAndMessages(null)
+            batchProgress = null
+        }
+    }
+
     suspend fun deleteBatch(selected: List<MediaItem>): Int {
         if (selected.isEmpty()) return 0
-        val moved = withContext(Dispatchers.IO) { selected.mapNotNull { repo.moveToTrash(it) } }
+        val totalBytes = withContext(Dispatchers.IO) { selected.sumOf { File(it.path).length().coerceAtLeast(0L) } }
+        val moved = runBatchWithProgress("جاري نقل الملفات للسلة…", selected.size, totalBytes) { onBytes, onFileDone ->
+            withContext(Dispatchers.IO) {
+                selected.mapNotNull { item ->
+                    repo.moveToTrash(item, onBytes).also { onFileDone() }
+                }
+            }
+        }
         if (moved.isEmpty()) {
             say("تعذّر نقل الملفات إلى السلة", ok = false)
             return 0
@@ -277,7 +346,16 @@ class FeedState(private val repo: MediaRepo) {
     suspend fun deleteCurrent() {
         val index = current
         val item = items.getOrNull(index) ?: return
-        val entry = withContext(Dispatchers.IO) { repo.moveToTrash(item) } ?: run {
+        val size = withContext(Dispatchers.IO) { File(item.path).length().coerceAtLeast(0L) }
+        val entry = if (size >= 15L * 1024 * 1024) {
+            runBatchWithProgress("جاري نقل الملف للسلة…", 1, size) { onBytes, onFileDone ->
+                withContext(Dispatchers.IO) {
+                    repo.moveToTrash(item, onBytes).also { onFileDone() }
+                }
+            }
+        } else {
+            withContext(Dispatchers.IO) { repo.moveToTrash(item) }
+        } ?: run {
             say("تعذّر نقل الملف إلى السلة", ok = false)
             return
         }
@@ -305,8 +383,15 @@ class FeedState(private val repo: MediaRepo) {
 
     suspend fun emptyTrash() {
         val all = trash.toList()
-        val failed = withContext(Dispatchers.IO) {
-            repo.deleteForever(all).also { repo.saveTrash(it) }
+        if (all.isEmpty()) return
+        val totalBytes = all.sumOf { it.size.coerceAtLeast(0L) }
+        val failed = runBatchWithProgress("جاري الحذف النهائي…", all.size, totalBytes) { onBytes, onFileDone ->
+            withContext(Dispatchers.IO) {
+                repo.deleteForever(all) { entry, _ ->
+                    onBytes(entry.size.coerceAtLeast(0L))
+                    onFileDone()
+                }.also { repo.saveTrash(it) }
+            }
         }
         val gone = all - failed.toSet()
         trash.clear()
@@ -358,7 +443,14 @@ class FeedState(private val repo: MediaRepo) {
 
     suspend fun moveBatchToVault(selected: List<MediaItem>): Int {
         if (selected.isEmpty()) return 0
-        val moved = withContext(Dispatchers.IO) { selected.mapNotNull { repo.moveToVault(it) } }
+        val totalBytes = withContext(Dispatchers.IO) { selected.sumOf { File(it.path).length().coerceAtLeast(0L) } }
+        val moved = runBatchWithProgress("جاري النقل للخزانة الخاصة…", selected.size, totalBytes) { onBytes, onFileDone ->
+            withContext(Dispatchers.IO) {
+                selected.mapNotNull { item ->
+                    repo.moveToVault(item, onBytes).also { onFileDone() }
+                }
+            }
+        }
         if (moved.isEmpty()) {
             say("تعذّر نقل الملف إلى الخزانة الخاصة", ok = false)
             return 0
@@ -377,23 +469,38 @@ class FeedState(private val repo: MediaRepo) {
 
     suspend fun restoreBatchFromVault(entries: List<VaultEntry>): Int {
         if (entries.isEmpty()) return 0
-        var count = 0
-        for (entry in entries) {
-            val path = withContext(Dispatchers.IO) { repo.restore(entry) } ?: continue
+        val totalBytes = entries.sumOf { it.size.coerceAtLeast(0L) }
+        val restoredItems = runBatchWithProgress("جاري استرجاع الملفات…", entries.size, totalBytes) { onBytes, onFileDone ->
+            withContext(Dispatchers.IO) {
+                entries.mapNotNull { entry ->
+                    val path = repo.restore(entry, onBytes)
+                    onFileDone()
+                    path?.let { entry to it }
+                }
+            }
+        }
+        for ((entry, path) in restoredItems) {
             vault.remove(entry)
             renamePath(entry.originalPath, path)
             val restored = MediaItem(-1, path, entry.isVideo, entry.date)
             all.add(0, restored)
             if (filter == CategoryKey.All || matches(restored, filter)) items.add(0, restored)
-            count++
         }
-        if (count > 0) saveVault()
-        return count
+        if (restoredItems.isNotEmpty()) saveVault()
+        return restoredItems.size
     }
 
     suspend fun deleteFromVaultForever(entries: List<VaultEntry>): Int {
         if (entries.isEmpty()) return 0
-        val failed = withContext(Dispatchers.IO) { repo.deleteForever(entries) }
+        val totalBytes = entries.sumOf { it.size.coerceAtLeast(0L) }
+        val failed = runBatchWithProgress("جاري الحذف النهائي…", entries.size, totalBytes) { onBytes, onFileDone ->
+            withContext(Dispatchers.IO) {
+                repo.deleteForever(entries) { entry, _ ->
+                    onBytes(entry.size.coerceAtLeast(0L))
+                    onFileDone()
+                }
+            }
+        }
         val gone = entries - failed.toSet()
         vault.removeAll(gone.toSet())
         saveVault()

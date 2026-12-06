@@ -164,17 +164,24 @@ class MediaRepo(private val ctx: Context) {
      * the file from inside the hidden folder. So the destination gets a fresh copy with a non-media
      * extension (never indexed), and the original is deleted, which removes it from the index.
      */
-    fun moveToTrash(item: MediaItem): TrashEntry? = moveIntoHidden(item, trashDir, TRASH_EXT)
+    fun moveToTrash(item: MediaItem, onBytes: (Long) -> Unit = {}): TrashEntry? =
+        moveIntoHidden(item, trashDir, TRASH_EXT, onBytes)
 
-    fun moveToVault(item: MediaItem): VaultEntry? = moveIntoHidden(item, vaultDir, VAULT_EXT)
+    fun moveToVault(item: MediaItem, onBytes: (Long) -> Unit = {}): VaultEntry? =
+        moveIntoHidden(item, vaultDir, VAULT_EXT, onBytes)
 
-    private fun moveIntoHidden(item: MediaItem, dir: File, ext: String): TrashEntry? {
+    private fun moveIntoHidden(
+        item: MediaItem,
+        dir: File,
+        ext: String,
+        onBytes: (Long) -> Unit = {},
+    ): TrashEntry? {
         dir.mkdirs()
         val src = File(item.path)
         if (!src.exists()) return null
         val dest = File(dir, "${System.currentTimeMillis()}_${src.name}$ext")
         val size = src.length()
-        val copied = runCatching { src.copyTo(dest) }.isSuccess && dest.length() == size
+        val copied = runCatching { copyWithProgress(src, dest, onBytes) }.isSuccess && dest.length() == size
         if (!copied) {
             dest.delete()
             return null
@@ -184,6 +191,29 @@ class MediaRepo(private val ctx: Context) {
             return null
         }
         return TrashEntry(dest.path, item.path, item.isVideo, item.date, size)
+    }
+
+    private fun copyWithProgress(src: File, dest: File, onBytes: (Long) -> Unit) {
+        src.inputStream().use { input ->
+            dest.outputStream().use { output ->
+                val buf = ByteArray(256 * 1024)
+                var lastEmit = 0L
+                var pending = 0L
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    output.write(buf, 0, n)
+                    pending += n
+                    val now = android.os.SystemClock.uptimeMillis()
+                    if (now - lastEmit >= 50L) {
+                        onBytes(pending)
+                        pending = 0L
+                        lastEmit = now
+                    }
+                }
+                if (pending > 0L) onBytes(pending)
+            }
+        }
     }
 
     /** Deletes the file and its gallery entry. */
@@ -295,7 +325,7 @@ class MediaRepo(private val ctx: Context) {
     }
 
     /** Puts the file back where it came from. Returns the path it was restored to, or null. */
-    fun restore(e: TrashEntry): String? {
+    fun restore(e: TrashEntry, onBytes: (Long) -> Unit = {}): String? {
         val src = File(e.trashPath)
         if (!src.exists()) return null
         var target = File(e.originalPath)
@@ -303,9 +333,15 @@ class MediaRepo(private val ctx: Context) {
         if (target.exists()) {
             target = File(target.parentFile, "${target.nameWithoutExtension}_restored.${target.extension}")
         }
+        val size = src.length()
         val ok = runCatching {
-            src.copyTo(target)
+            copyWithProgress(src, target, onBytes)
+            if (target.length() != size) {
+                target.delete()
+                return@runCatching false
+            }
             src.delete()
+            true
         }.getOrDefault(false)
         if (!ok) return null
         scan(target.path) // a new file in a normal folder: the gallery picks it up
@@ -316,14 +352,19 @@ class MediaRepo(private val ctx: Context) {
      * Permanently deletes the files from the device, and every gallery entry that still points
      * at them (in the trash or at their old place). Returns the entries that could not be deleted.
      */
-    fun deleteForever(list: List<TrashEntry>): List<TrashEntry> = list.filterNot { e ->
+    fun deleteForever(
+        list: List<TrashEntry>,
+        onStep: (TrashEntry, Boolean) -> Unit = { _, _ -> },
+    ): List<TrashEntry> = list.filterNot { e ->
         val f = File(e.trashPath)
         forgetPath(f.path)            // gallery row of the file in the trash (also deletes the file)
         if (f.exists()) f.delete()
         // A stale row at the old place would keep a ghost in the gallery; never touch a real file there.
         if (!File(e.originalPath).exists()) forgetPath(e.originalPath)
         scan(e.originalPath)
-        !f.exists()
+        val ok = !f.exists()
+        onStep(e, ok)
+        ok
     }
 
     // ---------- notes (keyed by the file's original path) ----------

@@ -6,35 +6,48 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
+import android.text.format.Formatter
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import coil.ImageLoader
@@ -156,53 +169,101 @@ private fun Root(incoming: androidx.compose.runtime.MutableState<Incoming?>) {
         }
     }
 
-    when (val sc = screen) {
-        Screen.Feed -> FeedScreen(
-            state, pager,
-            openTrash = { screen = Screen.Trash },
-            openCategories = { screen = Screen.Categories },
-            openDownload = { shared = null; screen = Screen.Download },
-            openRoom = { screen = Screen.Room },
-            // Back from a category's feed: to that category's grid (the feed goes back to "All").
-            backFromCategory = {
-                val key = state.filter
-                state.showAll()
-                screen = Screen.Grid(key)
-            },
-        )
-        Screen.Trash -> {
-            BackHandler(onBack = back)
-            TrashScreen(state, onBack = back)
-        }
-        Screen.Categories -> {
-            BackHandler(onBack = back)
-            CategoriesScreen(
-                state,
-                open = { screen = Screen.Grid(it) },
-                openFile = { path ->
-                    state.openCategory(CategoryKey.All, path)
-                    screen = Screen.Feed
+    Box(Modifier.fillMaxSize()) {
+        when (val sc = screen) {
+            Screen.Feed -> FeedScreen(
+                state, pager,
+                openTrash = { screen = Screen.Trash },
+                openCategories = { screen = Screen.Categories },
+                openDownload = { shared = null; screen = Screen.Download },
+                openRoom = { screen = Screen.Room },
+                // Back from a category's feed: to that category's grid (the feed goes back to "All").
+                backFromCategory = {
+                    val key = state.filter
+                    state.showAll()
+                    screen = Screen.Grid(key)
                 },
-                openVault = { screen = Screen.Vault },
             )
+            Screen.Trash -> {
+                BackHandler(onBack = back)
+                TrashScreen(state, onBack = back)
+            }
+            Screen.Categories -> {
+                BackHandler(onBack = back)
+                CategoriesScreen(
+                    state,
+                    open = { screen = Screen.Grid(it) },
+                    openFile = { path ->
+                        state.openCategory(CategoryKey.All, path)
+                        screen = Screen.Feed
+                    },
+                    openVault = { screen = Screen.Vault },
+                )
+            }
+            Screen.Vault -> {
+                BackHandler(onBack = back)
+                VaultScreen(state, onBack = back)
+            }
+            Screen.Download -> {
+                BackHandler(onBack = back)
+                DownloadScreen(shared, onOpenFile = ::openFile)
+            }
+            Screen.Room -> {
+                BackHandler(onBack = back)
+                com.stonx.swipeclean.room.RoomScreen(state)
+            }
+            is Screen.Grid -> {
+                BackHandler(onBack = back)
+                CategoryGridScreen(state, sc.key) { path ->
+                    state.openCategory(sc.key, path)
+                    screen = Screen.Feed
+                }
+            }
         }
-        Screen.Vault -> {
-            BackHandler(onBack = back)
-            VaultScreen(state, onBack = back)
-        }
-        Screen.Download -> {
-            BackHandler(onBack = back)
-            DownloadScreen(shared, onOpenFile = ::openFile)
-        }
-        Screen.Room -> {
-            BackHandler(onBack = back)
-            com.stonx.swipeclean.room.RoomScreen(state)
-        }
-        is Screen.Grid -> {
-            BackHandler(onBack = back)
-            CategoryGridScreen(state, sc.key) { path ->
-                state.openCategory(sc.key, path)
-                screen = Screen.Feed
+        BatchProgressOverlay(state.batchProgress)
+    }
+}
+
+@Composable
+private fun BatchProgressOverlay(progress: FeedState.BatchProgress?) {
+    val p = progress ?: return
+    val ctx = LocalContext.current
+    val pct = (p.fraction * 100).toInt()
+    BackHandler {}
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0x99000000))
+            .clickable(remember { MutableInteractionSource() }, null) {},
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 28.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF1A1A1E))
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(p.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            LinearProgressIndicator(
+                progress = { p.fraction },
+                color = Color(0xFFFE2C55),
+                trackColor = Color(0xFF2D2D33),
+                modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("${p.doneFiles} / ${p.totalFiles} ملف", color = Color(0xFFB5B7C0), fontSize = 13.sp)
+                Text(
+                    if (p.totalBytes > 0L) {
+                        "${Formatter.formatShortFileSize(ctx, p.doneBytes)} / ${Formatter.formatShortFileSize(ctx, p.totalBytes)} · $pct%"
+                    } else {
+                        "$pct%"
+                    },
+                    color = Color(0xFFB5B7C0),
+                    fontSize = 13.sp,
+                )
             }
         }
     }
