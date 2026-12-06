@@ -11,6 +11,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -228,7 +230,12 @@ private fun Root(incoming: androidx.compose.runtime.MutableState<Incoming?>) {
 private fun BatchProgressOverlay(progress: FeedState.BatchProgress?) {
     val p = progress ?: return
     val ctx = LocalContext.current
-    val pct = (p.fraction * 100).toInt()
+    val smoothFraction by animateFloatAsState(
+        targetValue = p.fraction,
+        animationSpec = tween(durationMillis = 140),
+        label = "batchProgress",
+    )
+    val pct = (smoothFraction * 100).toInt()
     BackHandler {}
     Box(
         Modifier
@@ -248,7 +255,7 @@ private fun BatchProgressOverlay(progress: FeedState.BatchProgress?) {
         ) {
             Text(p.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             LinearProgressIndicator(
-                progress = { p.fraction },
+                progress = { smoothFraction },
                 color = Color(0xFFFE2C55),
                 trackColor = Color(0xFF2D2D33),
                 modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),

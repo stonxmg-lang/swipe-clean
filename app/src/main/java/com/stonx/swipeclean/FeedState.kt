@@ -9,8 +9,10 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -285,18 +287,20 @@ class FeedState(private val repo: MediaRepo) {
         val mainHandler = Handler(Looper.getMainLooper())
         val filesDone = AtomicInteger(0)
         val bytesDone = AtomicLong(0L)
+        val scheduled = AtomicBoolean(false)
         batchProgress = BatchProgress(title, 0, totalFiles, 0L, totalBytes)
         val push = {
-            val f = filesDone.get()
-            val b = bytesDone.get()
-            mainHandler.post {
-                if (batchProgress != null) {
-                    batchProgress = BatchProgress(title, f, totalFiles, b, totalBytes)
+            if (scheduled.compareAndSet(false, true)) {
+                mainHandler.post {
+                    scheduled.set(false)
+                    if (batchProgress != null) {
+                        batchProgress = BatchProgress(title, filesDone.get(), totalFiles, bytesDone.get(), totalBytes)
+                    }
                 }
             }
         }
         return try {
-            block(
+            val result = block(
                 { delta ->
                     if (delta > 0L) {
                         bytesDone.updateAndGet { cur ->
@@ -311,6 +315,11 @@ class FeedState(private val repo: MediaRepo) {
                     push()
                 },
             )
+            mainHandler.removeCallbacksAndMessages(null)
+            scheduled.set(false)
+            batchProgress = BatchProgress(title, totalFiles, totalFiles, totalBytes, totalBytes)
+            delay(220)
+            result
         } finally {
             mainHandler.removeCallbacksAndMessages(null)
             batchProgress = null

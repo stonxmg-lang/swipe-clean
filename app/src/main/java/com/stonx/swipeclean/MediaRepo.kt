@@ -196,8 +196,8 @@ class MediaRepo(private val ctx: Context) {
     private fun copyWithProgress(src: File, dest: File, onBytes: (Long) -> Unit) {
         src.inputStream().use { input ->
             dest.outputStream().use { output ->
-                val buf = ByteArray(256 * 1024)
-                var lastEmit = 0L
+                val buf = ByteArray(64 * 1024)
+                var lastEmit = android.os.SystemClock.uptimeMillis()
                 var pending = 0L
                 while (true) {
                     val n = input.read(buf)
@@ -205,7 +205,7 @@ class MediaRepo(private val ctx: Context) {
                     output.write(buf, 0, n)
                     pending += n
                     val now = android.os.SystemClock.uptimeMillis()
-                    if (now - lastEmit >= 50L) {
+                    if (now - lastEmit >= 16L) {
                         onBytes(pending)
                         pending = 0L
                         lastEmit = now
