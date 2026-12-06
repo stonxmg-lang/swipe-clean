@@ -242,17 +242,6 @@ fun FeedScreen(
                     Icon(Icons.Filled.Close, "عرض الكل", tint = Color.White, modifier = Modifier.padding(start = 6.dp).size(16.dp))
                 }
             }
-            state.message?.let {
-                Text(
-                    it,
-                    color = Color.White,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 56.dp)
-                        .background(if (state.messageOk) Color(0xDD26262B) else Color(0xCCE53935), CircleShape)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            }
         }
 
         // ---- side buttons, on the physical right like TikTok ----
@@ -297,6 +286,20 @@ fun FeedScreen(
                     enabled = item != null,
                 ) { scope.launch { state.deleteCurrent() } }
             }
+        }
+
+        state.message?.let {
+            Text(
+                it,
+                color = Color.White,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .safeDrawingPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .background(if (state.messageOk) Color(0xDD26262B) else Color(0xCCE53935), CircleShape)
+                    .padding(horizontal = 16.dp, vertical = 7.dp),
+            )
         }
 
         // Drawn over the feed (not a separate window) so it rises with the keyboard.
