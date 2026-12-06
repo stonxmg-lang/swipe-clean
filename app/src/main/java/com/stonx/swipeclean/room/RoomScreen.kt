@@ -228,7 +228,7 @@ fun RoomScreen(state: FeedState) {
                     contentAlignment = Alignment.Center,
                 ) { Text("إيقاف السينما", color = Bad, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
             }
-            Hint("السينما بتفضل شغالة لو قفلت الشاشة أو خرجت من فرز. صحابك بيكتبوا أسماءهم ويدخلوا من الرابط.")
+            Hint("السينما بتفضل شغالة لو قفلت الشاشة أو خرجت من Stonx Reel. صحابك بيكتبوا أسماءهم ويدخلوا من الرابط.")
         }
 
         MoviePicker(state, picking, onDismiss = { picking = false }) { path ->

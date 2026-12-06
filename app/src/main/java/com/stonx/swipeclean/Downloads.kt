@@ -322,7 +322,7 @@ class DownloadService : Service() {
             val active = Downloads.jobs.filter { !it.finished }
             val job = active.firstOrNull { it.status !is DlStatus.Waiting } ?: active.firstOrNull()
             val run = (job?.status as? DlStatus.Running)?.p
-            val title = job?.title ?: job?.host ?: "فرز"
+            val title = job?.title ?: job?.host ?: "Stonx Reel"
             val text = buildString {
                 append(
                     when (job?.status) {

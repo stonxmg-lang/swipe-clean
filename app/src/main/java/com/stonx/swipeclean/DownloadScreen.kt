@@ -204,7 +204,7 @@ fun DownloadScreen(initialText: String?, onOpenFile: (String) -> Unit) {
                 Icon(DownloadIcon, null, tint = Color(0x33FFFFFF), modifier = Modifier.size(56.dp))
                 Text("الطابور فاضي", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
                 Text(
-                    "انسخ رابط من يوتيوب أو إنستغرام أو تيك توك وحطه فوق، أو شارك الرابط لفرز على طول. تقدر تحط كذا رابط مرة وحدة، كل واحد في سطر.",
+                    "انسخ رابط من يوتيوب أو إنستغرام أو تيك توك وحطه فوق، أو شارك الرابط لـ Stonx Reel على طول. تقدر تحط كذا رابط مرة وحدة، كل واحد في سطر.",
                     color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
                 )
             }

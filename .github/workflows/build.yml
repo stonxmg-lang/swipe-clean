@@ -61,5 +61,5 @@ jobs:
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk farz.apk
           gh release create "v${{ github.run_number }}" farz.apk \
-            --title "فرز 2.${{ github.run_number }}" \
+            --title "Stonx Reel 2.${{ github.run_number }}" \
             --notes "$NOTES" --latest

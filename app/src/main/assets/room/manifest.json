@@ -1,6 +1,6 @@
 {
-  "name": "سينما فرز",
-  "short_name": "سينما فرز",
+  "name": "Stonx Reel Cinema",
+  "short_name": "Stonx Reel",
   "description": "شاهدوا نفس الفيلم في نفس الثانية، بث مباشر من جهاز لجهاز بجودته الأصلية مع شات وتفاعل",
   "start_url": "/",
   "display": "standalone",

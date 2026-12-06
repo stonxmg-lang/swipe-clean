@@ -227,7 +227,7 @@ private fun PermissionScreen(onGrant: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("فرز", style = MaterialTheme.typography.displaySmall)
+        Text("Stonx Reel", style = MaterialTheme.typography.displaySmall)
         Spacer(Modifier.height(16.dp))
         Text(
             "عشان أقدر أعرض صورك وفيديوهاتك وأنقل اللي ما تبيه للسلة، " +

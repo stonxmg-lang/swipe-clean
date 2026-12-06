@@ -159,7 +159,7 @@ fun FeedScreen(
         // ---- top bar ----
         Box(Modifier.fillMaxWidth().safeDrawingPadding().padding(horizontal = 12.dp)) {
             Text(
-                "فرز",
+                "Stonx Reel",
                 color = Color.White,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,

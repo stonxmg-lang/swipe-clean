@@ -124,7 +124,7 @@ private object UpdateNotice {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "تحديثات فرز", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL, "تحديثات Stonx Reel", NotificationManager.IMPORTANCE_LOW)
             )
         }
     }
@@ -172,7 +172,7 @@ class InstallResultReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_SUCCESS -> Unit // the app restarts; UpdatedReceiver says so
             else -> {
                 val why = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
-                UpdateNotice.show(ctx, "تعذّر تحديث فرز", "افتح التطبيق وجرّب مرة ثانية. $why")
+                UpdateNotice.show(ctx, "تعذّر تحديث Stonx Reel", "افتح التطبيق وجرّب مرة ثانية. $why")
                 Toast.makeText(ctx, "تعذّر تثبيت التحديث", Toast.LENGTH_LONG).show()
             }
         }
@@ -183,7 +183,7 @@ class InstallResultReceiver : BroadcastReceiver() {
 class UpdatedReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        UpdateNotice.show(ctx, "تم تحديث فرز", "أنت الآن على ${BuildConfig.VERSION_NAME}. اضغط للفتح")
+        UpdateNotice.show(ctx, "تم تحديث Stonx Reel", "أنت الآن على ${BuildConfig.VERSION_NAME}. اضغط للفتح")
     }
 }
 
@@ -213,7 +213,7 @@ fun UpdateCheck() {
         stage = Stage.Downloading
         progress = 0f
         scope.launch {
-            UpdateNotice.show(app, "جاري تحديث فرز", "تنزيل ${r.name}…", progress = 0f, ongoing = true)
+            UpdateNotice.show(app, "جاري تحديث Stonx Reel", "تنزيل ${r.name}…", progress = 0f, ongoing = true)
             var lastPct = -1
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
@@ -222,22 +222,22 @@ fun UpdateCheck() {
                         val pct = (p * 100).toInt()
                         if (pct != lastPct) {
                             lastPct = pct
-                            UpdateNotice.show(app, "جاري تحديث فرز", "تنزيل ${r.name}… $pct%", p, ongoing = true)
+                            UpdateNotice.show(app, "جاري تحديث Stonx Reel", "تنزيل ${r.name}… $pct%", p, ongoing = true)
                         }
                     }
                 }.isSuccess
             }
             if (!ok) {
                 stage = Stage.Failed
-                UpdateNotice.show(app, "تعذّر تحديث فرز", "ما قدر ينزّل التحديث. تأكد من النت.")
+                UpdateNotice.show(app, "تعذّر تحديث Stonx Reel", "ما قدر ينزّل التحديث. تأكد من النت.")
                 return@launch
             }
             stage = Stage.Installing
-            UpdateNotice.show(app, "جاري تحديث فرز", "تثبيت ${r.name}… التطبيق بيقفل ويرجع", -1f, ongoing = true)
+            UpdateNotice.show(app, "جاري تحديث Stonx Reel", "تثبيت ${r.name}… التطبيق بيقفل ويرجع", -1f, ongoing = true)
             val installed = withContext(Dispatchers.IO) { runCatching { installApk(app, apk) }.isSuccess }
             if (!installed) {
                 stage = Stage.Failed
-                UpdateNotice.show(app, "تعذّر تحديث فرز", "ما قدر يثبّت التحديث.")
+                UpdateNotice.show(app, "تعذّر تحديث Stonx Reel", "ما قدر يثبّت التحديث.")
             }
         }
     }
@@ -289,14 +289,14 @@ fun UpdateCheck() {
             Column {
                 when (s) {
                     Stage.Offer -> {
-                        Text("أنت على ${BuildConfig.VERSION_NAME}، والجديد ${r.name.removePrefix("فرز ")}.")
+                        Text("أنت على ${BuildConfig.VERSION_NAME}، والجديد ${r.name.removePrefix("Stonx Reel ").removePrefix("فرز ")}.")
                         if (r.notes.isNotBlank()) {
                             Text(r.notes.lineSequence().first(), modifier = Modifier.padding(top = 8.dp))
                         }
                         Text("تحدّث الحين؟", modifier = Modifier.padding(top = 8.dp))
                     }
                     Stage.NeedsPermission -> Text(
-                        "أندرويد يطلب تسمح لفرز يثبّت تحديثاته. فعّل \"السماح من هذا المصدر\" وارجع، والتحديث يكمل لحاله."
+                        "أندرويد يطلب تسمح لـ Stonx Reel يثبّت تحديثاته. فعّل \"السماح من هذا المصدر\" وارجع، والتحديث يكمل لحاله."
                     )
                     Stage.Downloading -> {
                         Text("${(progress * 100).toInt()}%")
