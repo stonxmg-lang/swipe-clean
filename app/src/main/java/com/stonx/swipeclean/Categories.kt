@@ -9,6 +9,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -31,11 +32,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -504,7 +503,7 @@ private fun MoveBody(state: FeedState, item: MediaItem, onDismiss: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .heightIn(max = 520.dp)
+            .heightIn(max = 580.dp)
             .background(SheetBg, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
             .clickable(remember { MutableInteractionSource() }, null) {}
     ) {
@@ -524,65 +523,104 @@ private fun MoveBody(state: FeedState, item: MediaItem, onDismiss: () -> Unit) {
         )
         HorizontalDivider(color = Color(0x22FFFFFF))
 
-        // Private vault option (always available at top of move targets).
-        Row(
-            Modifier.fillMaxWidth().clickable {
-                scope.launch {
-                    state.moveToVault(item)
-                    onDismiss()
-                }
-            }.padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.Lock, null, tint = Accent, modifier = Modifier.size(22.dp))
-            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Text("الخزانة الخاصة", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                Text("إخفاء كامل عن المعرض", color = Color.Gray, fontSize = 11.sp)
-            }
-        }
-        HorizontalDivider(color = Color(0x18FFFFFF), modifier = Modifier.padding(horizontal = 18.dp))
-
         // The cinema takes videos only.
         val targets = (if (item.isVideo) listOf(CategoryKey.CINEMA) else emptyList()) + state.customCategories
         if (targets.isEmpty()) {
             Text(
                 "ما عندك فئات لسه. اكتب اسم أول فئة تحت.",
                 color = Color.Gray,
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 22.dp),
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 28.dp),
             )
         } else {
-            LazyColumn(Modifier.weight(1f, fill = false)) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.weight(1f, fill = false),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 items(targets, key = { it.id }) { c ->
                     val here = c.id == current?.id
-                    Row(
-                        Modifier.fillMaxWidth().clickable { moveTo(c) }.padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    val key = if (c.id == CategoryKey.CINEMA.id) CategoryKey.Cinema else CategoryKey.Custom(c)
+                    val files = state.itemsOf(key)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clickable { moveTo(c) },
                     ) {
-                        Icon(CategoryIcon, null, tint = if (here) Accent else Color.Gray, modifier = Modifier.size(22.dp))
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(CardBg)
+                                .then(if (here) Modifier.border(2.dp, Accent, RoundedCornerShape(18.dp)) else Modifier),
+                        ) {
+                            files.firstOrNull()?.let { first ->
+                                AsyncImage(
+                                    model = File(first.path), contentDescription = null,
+                                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                                )
+                            } ?: Icon(
+                                CategoryIcon, null, tint = Color(0x33FFFFFF),
+                                modifier = Modifier.align(Alignment.Center).size(28.dp),
+                            )
+                            if (here) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(6.dp)
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(Accent),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                }
+                            }
+                        }
                         Text(
-                            c.name, color = Color.White, fontSize = 16.sp,
+                            c.name,
+                            color = if (here) Accent else Color.White,
+                            fontSize = 14.sp,
                             fontWeight = if (here) FontWeight.Bold else FontWeight.Normal,
-                            modifier = Modifier.weight(1f).padding(horizontal = 14.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 6.dp),
                         )
-                        val key = if (c.id == CategoryKey.CINEMA.id) CategoryKey.Cinema else CategoryKey.Custom(c)
-                        Text("${state.itemsOf(key).size}", color = Color.Gray, fontSize = 13.sp)
-                        if (here) Icon(Icons.Filled.Check, null, tint = Accent, modifier = Modifier.padding(start = 10.dp).size(20.dp))
-                    }
-                    HorizontalDivider(color = Color(0x11FFFFFF), modifier = Modifier.padding(horizontal = 18.dp))
-                }
-                if (current != null) {
-                    item {
-                        Text(
-                            "إخراج من الفئة",
-                            color = Color(0xFFE57373), fontSize = 15.sp,
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                state.moveTo(item.path, null)
-                                Toast.makeText(ctx, "طلع من \"${current.name}\"", Toast.LENGTH_SHORT).show()
-                                onDismiss()
-                            }.padding(horizontal = 18.dp, vertical = 14.dp),
-                        )
+                        Text(countFmt.format(files.size), color = Color.Gray, fontSize = 12.sp)
                     }
                 }
+            }
+        }
+
+        if (current != null) {
+            HorizontalDivider(color = Color(0x18FFFFFF), modifier = Modifier.padding(horizontal = 18.dp))
+            Text(
+                "إخراج من الفئة",
+                color = Color(0xFFE57373), fontSize = 15.sp,
+                modifier = Modifier.fillMaxWidth().clickable {
+                    state.moveTo(item.path, null)
+                    Toast.makeText(ctx, "طلع من \"${current.name}\"", Toast.LENGTH_SHORT).show()
+                    onDismiss()
+                }.padding(horizontal = 18.dp, vertical = 12.dp),
+            )
+        }
+
+        HorizontalDivider(color = Color(0x18FFFFFF), modifier = Modifier.padding(horizontal = 18.dp))
+        // Private vault option kept below the categories grid.
+        Row(
+            Modifier.fillMaxWidth().clickable {
+                scope.launch {
+                    state.moveToVault(item)
+                    onDismiss()
+                }
+            }.padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Lock, null, tint = Accent, modifier = Modifier.size(22.dp))
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text("الخزانة الخاصة", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Text("إخفاء كامل عن المعرض", color = Color.Gray, fontSize = 11.sp)
             }
         }
 
