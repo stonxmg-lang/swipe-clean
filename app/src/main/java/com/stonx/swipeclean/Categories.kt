@@ -3,6 +3,7 @@ package com.stonx.swipeclean
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -25,18 +26,23 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -48,6 +54,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
@@ -64,13 +72,18 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -79,7 +92,16 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -404,6 +426,7 @@ fun CategoryGridScreen(state: FeedState, key: CategoryKey, openFile: (String) ->
     var confirmDelete by remember { mutableStateOf(false) }
     val files = state.itemsOf(key)
     val chosen = files.filter { it.path in selected }
+    val gridState = rememberLazyGridState()
 
     if (selecting) BackHandler { selected.clear() }
 
@@ -450,75 +473,79 @@ fun CategoryGridScreen(state: FeedState, key: CategoryKey, openFile: (String) ->
                 Icon(CategoryIcon, null, tint = Color(0x33FFFFFF), modifier = Modifier.size(52.dp))
                 Text(emptyHint(key), color = Color.Gray, modifier = Modifier.padding(24.dp))
             }
-        } else LazyVerticalGrid(
-            columns = GridCells.Fixed(cols),
-            modifier = Modifier.weight(1f).pointerInput(cols) {
-                // Two fingers: pinch out for bigger tiles (fewer per row), in for smaller.
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    var zoom = 1f
-                    do {
-                        val event = awaitPointerEvent()
-                        if (event.changes.count { it.pressed } >= 2) {
-                            zoom *= event.calculateZoom()
-                            if (zoom > 1.35f) { setCols(cols - 1); zoom = 1f }
-                            if (zoom < 0.74f) { setCols(cols + 1); zoom = 1f }
-                            event.changes.forEach { it.consume() }
-                        }
-                    } while (event.changes.any { it.pressed })
-                }
-            },
-            contentPadding = PaddingValues(2.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            items(files, key = { it.path }) { f ->
-                val isSel = f.path in selected
-                Box(
-                    Modifier
-                        .aspectRatio(1f)
-                        .background(CardBg)
-                        .then(if (isSel) Modifier.border(2.dp, Accent) else Modifier)
-                        .combinedClickable(
-                            onClick = {
-                                if (selecting) {
-                                    if (isSel) selected.remove(f.path) else selected.add(f.path)
-                                } else {
-                                    openFile(f.path)
-                                }
-                            },
-                            onLongClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                if (!isSel) selected.add(f.path)
-                            },
-                        ),
-                ) {
-                    AsyncImage(
-                        model = File(f.path), contentDescription = null,
-                        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
-                    )
-                    if (f.isVideo) {
-                        Icon(
-                            Icons.Filled.PlayArrow, null, tint = Color.White,
-                            modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(if (cols >= 5) 14.dp else 20.dp),
-                        )
+        } else Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Fixed(cols),
+                modifier = Modifier.fillMaxSize().pointerInput(cols) {
+                    // Two fingers: pinch out for bigger tiles (fewer per row), in for smaller.
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        var zoom = 1f
+                        do {
+                            val event = awaitPointerEvent()
+                            if (event.changes.count { it.pressed } >= 2) {
+                                zoom *= event.calculateZoom()
+                                if (zoom > 1.35f) { setCols(cols - 1); zoom = 1f }
+                                if (zoom < 0.74f) { setCols(cols + 1); zoom = 1f }
+                                event.changes.forEach { it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
                     }
-                    if (selecting) {
-                        Box(
-                            Modifier
-                                .align(Alignment.TopStart)
-                                .padding(5.dp)
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(if (isSel) Accent else Color(0x88000000))
-                                .border(1.5.dp, Color.White, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (isSel) Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                },
+                contentPadding = PaddingValues(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                items(files, key = { it.path }) { f ->
+                    val isSel = f.path in selected
+                    Box(
+                        Modifier
+                            .aspectRatio(1f)
+                            .background(CardBg)
+                            .then(if (isSel) Modifier.border(2.dp, Accent) else Modifier)
+                            .combinedClickable(
+                                onClick = {
+                                    if (selecting) {
+                                        if (isSel) selected.remove(f.path) else selected.add(f.path)
+                                    } else {
+                                        openFile(f.path)
+                                    }
+                                },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    if (!isSel) selected.add(f.path)
+                                },
+                            ),
+                    ) {
+                        AsyncImage(
+                            model = File(f.path), contentDescription = null,
+                            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                        )
+                        if (f.isVideo) {
+                            Icon(
+                                Icons.Filled.PlayArrow, null, tint = Color.White,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(if (cols >= 5) 14.dp else 20.dp),
+                            )
+                        }
+                        if (selecting) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(5.dp)
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isSel) Accent else Color(0x88000000))
+                                    .border(1.5.dp, Color.White, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (isSel) Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                            }
                         }
                     }
                 }
             }
+            GridFastScroller(gridState = gridState, itemCount = files.size, cols = cols, spacingDp = 2.dp)
         }
 
         if (selecting && chosen.isNotEmpty()) {
@@ -601,6 +628,182 @@ fun CategoryGridScreen(state: FeedState, key: CategoryKey, openFile: (String) ->
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("إلغاء") } },
         )
+    }
+}
+
+@Composable
+private fun BoxScope.GridFastScroller(
+    gridState: LazyGridState,
+    itemCount: Int,
+    cols: Int,
+    spacingDp: Dp,
+) {
+    if (itemCount <= 0 || cols <= 0) return
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val spacingPx = with(density) { spacingDp.roundToPx() }
+    val thumbHeightDp = 46.dp
+    val thumbHeightPx = with(density) { thumbHeightDp.toPx() }
+    val padPx = with(density) { 8.dp.toPx() }
+    val hitPadPx = with(density) { 14.dp.toPx() }
+
+    var trackBoxHeightPx by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    var dragThumbY by remember { mutableFloatStateOf(0f) }
+    var shown by remember { mutableStateOf(false) }
+
+    val scrollInfo by remember(itemCount, cols, spacingPx) {
+        derivedStateOf {
+            val layout = gridState.layoutInfo
+            val tileH = layout.visibleItemsInfo.firstOrNull()?.size?.height ?: 0
+            if (tileH <= 0) {
+                Triple(false, 0f, 0)
+            } else {
+                val rowStep = (tileH + spacingPx).coerceAtLeast(1)
+                val totalRows = (itemCount + cols - 1) / cols
+                val viewportH = (layout.viewportSize.height - layout.beforeContentPadding - layout.afterContentPadding).coerceAtLeast(1)
+                val maxScrollPx = (totalRows * rowStep - spacingPx - viewportH).coerceAtLeast(0)
+                if (maxScrollPx <= rowStep) {
+                    Triple(false, 0f, 0)
+                } else {
+                    val curRow = gridState.firstVisibleItemIndex / cols
+                    val curPx = curRow * rowStep + gridState.firstVisibleItemScrollOffset
+                    val frac = (curPx.toFloat() / maxScrollPx).coerceIn(0f, 1f)
+                    Triple(true, frac, maxScrollPx)
+                }
+            }
+        }
+    }
+
+    val scrollable = scrollInfo.first
+    val scrollFrac = scrollInfo.second
+    val maxScrollPx = scrollInfo.third
+
+    LaunchedEffect(gridState.isScrollInProgress, dragging, scrollable) {
+        if (!scrollable) {
+            shown = false
+        } else if (gridState.isScrollInProgress || dragging) {
+            shown = true
+        } else if (shown) {
+            delay(1200)
+            shown = false
+        }
+    }
+
+    val alpha by animateFloatAsState(
+        targetValue = if (shown && scrollable) 1f else 0f,
+        label = "fastScrollAlpha",
+    )
+
+    val maxThumbY = (trackBoxHeightPx - thumbHeightPx - padPx * 2f).coerceAtLeast(1f)
+    val activeFrac = if (dragging) (dragThumbY / maxThumbY).coerceIn(0f, 1f) else scrollFrac
+    val thumbOffsetPx = padPx + activeFrac * maxThumbY
+    val displayPos = ((activeFrac * (itemCount - 1)).roundToInt() + 1).coerceIn(1, itemCount)
+
+    val latestShown by rememberUpdatedState(shown && scrollable)
+    val latestThumbTop by rememberUpdatedState(thumbOffsetPx)
+    val latestMaxThumbY by rememberUpdatedState(maxThumbY)
+    val latestMaxScrollPx by rememberUpdatedState(maxScrollPx)
+    val latestCols by rememberUpdatedState(cols)
+    val latestItemCount by rememberUpdatedState(itemCount)
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .fillMaxHeight()
+                .width(180.dp)
+                .onSizeChanged { trackBoxHeightPx = it.height.toFloat() },
+        ) {
+            // Stationary hit column on the physical left edge; only consumes touches on the thumb pill.
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxHeight()
+                    .width(48.dp)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            if (!latestShown) return@awaitEachGesture
+                            val top = latestThumbTop
+                            if (down.position.y < top - hitPadPx || down.position.y > top + thumbHeightPx + hitPadPx) {
+                                return@awaitEachGesture
+                            }
+                            down.consume()
+                            val grabOffset = down.position.y - top
+                            dragThumbY = (top - padPx).coerceIn(0f, latestMaxThumbY)
+                            dragging = true
+                            var scrollJob: Job? = null
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val ch = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!ch.pressed) {
+                                        ch.consume()
+                                        break
+                                    }
+                                    ch.consume()
+                                    val newThumbY = (ch.position.y - padPx - grabOffset).coerceIn(0f, latestMaxThumbY)
+                                    dragThumbY = newThumbY
+                                    val frac = (newThumbY / latestMaxThumbY).coerceIn(0f, 1f)
+                                    val mScroll = latestMaxScrollPx
+                                    val c = latestCols
+                                    val count = latestItemCount
+                                    val tileH = gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.size?.height ?: 1
+                                    val rowStep = (tileH + spacingPx).coerceAtLeast(1)
+                                    val targetPx = (frac * mScroll).roundToInt().coerceIn(0, mScroll)
+                                    val totalRows = (count + c - 1) / c
+                                    val targetRow = (targetPx / rowStep).coerceIn(0, (totalRows - 1).coerceAtLeast(0))
+                                    val targetOff = (targetPx - targetRow * rowStep).coerceAtLeast(0)
+                                    val targetIdx = (targetRow * c).coerceIn(0, (count - 1).coerceAtLeast(0))
+                                    scrollJob?.cancel()
+                                    scrollJob = scope.launch { gridState.scrollToItem(targetIdx, targetOff) }
+                                }
+                            } finally {
+                                dragging = false
+                            }
+                        }
+                    },
+            )
+
+            if (alpha > 0.01f) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .offset { IntOffset(with(density) { 8.dp.roundToPx() }, thumbOffsetPx.roundToInt()) }
+                        .alpha(alpha),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .size(width = 28.dp, height = thumbHeightDp)
+                            .clip(CircleShape)
+                            .background(Color(0xE6222226))
+                            .border(
+                                width = if (dragging) 1.5.dp else 1.dp,
+                                color = if (dragging) Accent else Color(0x38FFFFFF),
+                                shape = CircleShape,
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(Icons.Filled.KeyboardArrowUp, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.KeyboardArrowDown, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "${countFmt.format(displayPos)} / ${countFmt.format(itemCount)}",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xD91A1A1E))
+                            .border(1.dp, Color(0x28FFFFFF), CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
